@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="1000dp"
+    android:height="1000dp"
+    android:viewportWidth="1000"
+    android:viewportHeight="1000">
+    <!-- AuraWave symmetrical acoustic prism & 5-bar soundwave mark (exact proportions as launcher icon) -->
+    <path
+        android:pathData="M438,118 Q500,56 562,118 L882,438 Q944,500 882,562 L562,882 Q500,944 438,882 L118,562 Q56,500 118,438 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="42"
+        android:fillColor="#00000000" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M242,450 A34,34 0 0,1 310,450 L310,550 A34,34 0 0,1 242,550 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M348,350 A38,38 0 0,1 424,350 L424,650 A38,38 0 0,1 348,650 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M458,245 A42,42 0 0,1 542,245 L542,755 A42,42 0 0,1 458,755 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M576,350 A38,38 0 0,1 652,350 L652,650 A38,38 0 0,1 576,650 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M690,450 A34,34 0 0,1 758,450 L758,550 A34,34 0 0,1 690,550 Z" />
+</vector>

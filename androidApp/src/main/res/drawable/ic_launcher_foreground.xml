@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle ambient bloom strictly inside the 66dp adaptive safe zone -->
+    <path android:pathData="M54,26 A28,28 0 1,1 53.99,26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="28">
+                <item android:offset="0" android:color="#4022D3EE" />
+                <item android:offset="0.55" android:color="#1A3B82F6" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Symmetrical rounded acoustic prism / diamond frame (safe bounds 27..81) -->
+    <path
+        android:pathData="M50.5,31.2 Q54,27.7 57.5,31.2 L76.8,50.5 Q80.3,54 76.8,57.5 L57.5,76.8 Q54,80.3 50.5,76.8 L31.2,57.5 Q27.7,54 31.2,50.5 Z"
+        android:strokeWidth="2.4"
+        android:fillColor="#0E1730"
+        android:fillAlpha="0.52">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="30"
+                android:endX="78"
+                android:endY="78">
+                <item android:offset="0" android:color="#FF5EF2FF" />
+                <item android:offset="0.5" android:color="#FF3B82F6" />
+                <item android:offset="1" android:color="#FF8B7CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Precision 5-bar symmetrical luminous acoustic wave (AuraWave monogram) -->
+    <!-- Outer left wave bar -->
+    <path android:pathData="M39.3,51.2 A2.1,2.1 0 0,1 43.5,51.2 L43.5,56.8 A2.1,2.1 0 0,1 39.3,56.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="41.4" android:startY="49" android:endX="41.4" android:endY="59">
+                <item android:offset="0" android:color="#FF67E8F9" />
+                <item android:offset="1" android:color="#FF6366F1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner left wave bar -->
+    <path android:pathData="M45.6,45.2 A2.3,2.3 0 0,1 50.2,45.2 L50.2,62.8 A2.3,2.3 0 0,1 45.6,62.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="47.9" android:startY="43" android:endX="47.9" android:endY="65">
+                <item android:offset="0" android:color="#FF5EF2FF" />
+                <item android:offset="1" android:color="#FF3B82F6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Center pearl-white harmonic peak bar -->
+    <path android:pathData="M51.5,39.2 A2.5,2.5 0 0,1 56.5,39.2 L56.5,68.8 A2.5,2.5 0 0,1 51.5,68.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="37" android:endX="54" android:endY="71">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.65" android:color="#FFE0F7FF" />
+                <item android:offset="1" android:color="#FF93C5FD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner right wave bar -->
+    <path android:pathData="M57.8,45.2 A2.3,2.3 0 0,1 62.4,45.2 L62.4,62.8 A2.3,2.3 0 0,1 57.8,62.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="60.1" android:startY="43" android:endX="60.1" android:endY="65">
+                <item android:offset="0" android:color="#FF5EF2FF" />
+                <item android:offset="1" android:color="#FF3B82F6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Outer right wave bar -->
+    <path android:pathData="M64.5,51.2 A2.1,2.1 0 0,1 68.7,51.2 L68.7,56.8 A2.1,2.1 0 0,1 64.5,56.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="66.6" android:startY="49" android:endX="66.6" android:endY="59">
+                <item android:offset="0" android:color="#FF67E8F9" />
+                <item android:offset="1" android:color="#FF6366F1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
