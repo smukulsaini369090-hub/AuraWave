@@ -39,13 +39,11 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK 30 and CMake 4.1.2
+      - name: Install Android NDK 30, CMake 4.1.2 & SDK tools
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "build-tools;36.0.0"
+          SDK_MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses > /dev/null || true
+          "$SDK_MANAGER" "platform-tools" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
