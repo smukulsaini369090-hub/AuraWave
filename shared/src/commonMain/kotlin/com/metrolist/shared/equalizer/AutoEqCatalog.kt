@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.equalizer
 
+import com.metrolist.shared.audio.DeviceSubType
 import com.metrolist.shared.network.createHttpClient
 import com.metrolist.shared.utils.WHITESPACE_REGEX
 import com.metrolist.shared.utils.normalizeForSearch
@@ -96,4 +97,80 @@ fun searchAutoEqModels(
                 else -> 3
             }
         }.map { (model, _) -> model }
+}
+
+private val AUTOEQ_NOISE_SUFFIX_REGEX =
+    Regex("""\b(hands[- ]?free|avrcp|a2dp|stereo|audio|le[_ ]audio)\b""", RegexOption.IGNORE_CASE)
+private val AUTOEQ_NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+
+private val AUTOEQ_GENERIC_BLOCKLIST =
+    setOf(
+        "bt audio",
+        "bluetooth",
+        "bluetooth audio",
+        "bluetooth headphones",
+        "bluetooth headset",
+        "wireless headphones",
+        "wireless headset",
+        "wireless earbuds",
+        "headphones",
+        "headphone",
+        "headset",
+        "earbuds",
+        "earphones",
+        "car audio",
+        "car multimedia",
+        "my car",
+        "speaker",
+        "soundbar",
+        "tv speaker",
+        "airpods",
+        "galaxy buds",
+        "tws",
+    )
+
+private val PREFERRED_AUTOEQ_SOURCES = listOf("oratory1990", "crinacle", "rtings")
+
+/**
+ * Normalizes a Bluetooth headphone product name or AutoEq catalog model name for strict
+ * exact-equality matching (never substring or fuzzy guessing).
+ */
+fun normalizeAutoEqModelName(raw: String): String {
+    val stripped =
+        raw
+            .replace(bracketedVariantRegex, " ")
+            .replace(AUTOEQ_NOISE_SUFFIX_REGEX, " ")
+            .lowercase()
+            .replace(AUTOEQ_NON_ALNUM_REGEX, " ")
+            .trim()
+    return stripped.replace(WHITESPACE_REGEX, " ")
+}
+
+/**
+ * Strict, high-confidence exact-match lookup for verified Bluetooth headphones ONLY.
+ * Returns `null` immediately for soundbars, cars, generic BT names, speakers, USB DACs,
+ * ambiguous matches, or short/single-token labels.
+ */
+fun matchExactAutoEqEntry(
+    deviceSubType: DeviceSubType,
+    rawDeviceName: String,
+    models: List<AutoEqModel>,
+): AutoEqEntry? {
+    if (deviceSubType != DeviceSubType.BT_HEADPHONES) return null
+    val normalizedDevice = normalizeAutoEqModelName(rawDeviceName)
+    if (normalizedDevice.length < 6) return null
+    if (normalizedDevice in AUTOEQ_GENERIC_BLOCKLIST) return null
+    val tokens = normalizedDevice.split(' ').filter { it.isNotBlank() }
+    if (tokens.size < 2) return null
+
+    val matchedModel =
+        models.firstOrNull { model ->
+            normalizeAutoEqModelName(model.name) == normalizedDevice
+        } ?: return null
+
+    return matchedModel.entries.minByOrNull { entry ->
+        val src = entry.source.lowercase()
+        val idx = PREFERRED_AUTOEQ_SOURCES.indexOfFirst { src.contains(it) }
+        if (idx >= 0) idx else PREFERRED_AUTOEQ_SOURCES.size
+    }
 }

@@ -60,12 +60,20 @@ import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.findSabrProtocolException
+import com.metrolist.shared.audio.ActiveAudioRoute
 import com.metrolist.shared.audio.AudiophileAutopilot
+import com.metrolist.shared.audio.AutoEqParametricParser
+import com.metrolist.shared.audio.DeviceAudioMemoryStore
+import com.metrolist.shared.audio.DeviceSubType
 import com.metrolist.shared.audio.MirrorRegistrySyncer
+import com.metrolist.shared.audio.SavedDeviceEqBand
+import com.metrolist.shared.audio.SavedDeviceEqProfile
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
 import com.metrolist.shared.deviceconnect.DeviceConnectControllerClock
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
+import com.metrolist.shared.equalizer.AutoEqCatalog
 import com.metrolist.shared.equalizer.EqualizerProfiles
+import com.metrolist.shared.equalizer.matchExactAutoEqEntry
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.model.isPodcast
@@ -157,6 +165,7 @@ import timber.log.Timber
 import java.io.File
 import java.io.IOException
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -466,6 +475,7 @@ class ExoPlaybackPlayer(
     private val pendingVolumeLogs = mutableMapOf<Player, Job>()
     private val systemAudioEffects = SystemAudioEffects(this.context)
     private val studioDspManager = StudioDspManager(this.context)
+    private val attemptedAutoEqDeviceKeys = ConcurrentHashMap.newKeySet<String>()
     private val audioRouteMonitor =
         AudioRouteMonitor(
             context = this.context,
@@ -477,8 +487,11 @@ class ExoPlaybackPlayer(
                     pause()
                 }
             },
-        ) {
-            scope.launch { applyAudioPreferences() }
+        ) { route ->
+            scope.launch {
+                applyAudioPreferences()
+                attemptSilentAutoEqMatch(route)
+            }
         }
     private var sharedAudioSessionId = Util.generateAudioSessionId(this.context)
     private var exo = createPlayer()
@@ -1660,6 +1673,63 @@ class ExoPlaybackPlayer(
         bs2bProcessors[exo]?.updateParams(bs2bParams)
         nextPlayer?.let { bs2bProcessors[it]?.updateParams(bs2bParams) }
         fadingOut?.player?.let { bs2bProcessors[it]?.updateParams(bs2bParams) }
+    }
+
+    /**
+     * Non-blocking, offline-safe exact-match AutoEQ lookup strictly for verified Bluetooth headphones
+     * with no saved calibration/EQ yet. Never blocks audio, never guesses on generic names or soundbars.
+     */
+    private fun attemptSilentAutoEqMatch(route: ActiveAudioRoute) {
+        if (!Settings.shared.audiophileAutopilotEnabled) return
+        if (route.subType != DeviceSubType.BT_HEADPHONES) return
+        if (!PlaybackNetworkStateStore.current.connected) return
+        val existingEntry = DeviceAudioMemoryStore.lookupEntry(Settings.shared.deviceAudioMemoryJson, route.deviceKey)
+        if (existingEntry?.autoEqProfile != null || existingEntry?.roomEqProfile != null || existingEntry?.autoEqEnabled == false) {
+            return
+        }
+        if (!attemptedAutoEqDeviceKeys.add(route.deviceKey)) return
+
+        scope.launch(Dispatchers.IO) {
+            val matchedProfile =
+                runCatching {
+                    val models = AutoEqCatalog.models()
+                    val entry = matchExactAutoEqEntry(route.subType, route.label, models) ?: return@runCatching null
+                    val eq = AutoEqCatalog.load(entry)
+                    val bands =
+                        eq.bands
+                            .filter { it.enabled }
+                            .take(10)
+                            .map { b ->
+                                SavedDeviceEqBand(
+                                    frequencyHz = b.frequency,
+                                    gainDb = b.gain,
+                                    q = b.q,
+                                    filterType = b.filterType,
+                                )
+                            }
+                    if (bands.isEmpty()) return@runCatching null
+                    val safePreamp =
+                        minOf(eq.preamp, AutoEqParametricParser.computeSafeNegativePreamp(bands))
+                            .coerceIn(-18.0, 0.0)
+                    SavedDeviceEqProfile(
+                        name = eq.name,
+                        preampDb = safePreamp,
+                        bands = bands,
+                        source = "AutoEQ",
+                        originalBandCount = eq.bands.size,
+                    )
+                }.getOrNull() ?: return@launch
+
+            withContext(Dispatchers.Main) {
+                val active = AudiophileAutopilot.state.value.activeRoute
+                if (active.deviceKey != route.deviceKey) return@withContext
+                val currentEntry = DeviceAudioMemoryStore.lookupEntry(Settings.shared.deviceAudioMemoryJson, route.deviceKey)
+                if (currentEntry?.autoEqProfile != null || currentEntry?.roomEqProfile != null || currentEntry?.autoEqEnabled == false) {
+                    return@withContext
+                }
+                AudiophileAutopilot.setDeviceAutoEq(matchedProfile, enabled = true)
+            }
+        }
     }
 
     override fun setAudioOutputEnabled(enabled: Boolean) {

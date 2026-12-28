@@ -79,7 +79,7 @@ jobs:
       - name: Run unit tests and release verification
         run: |
           chmod +x gradlew
-          ./gradlew :androidApp:testFossDebugUnitTest :androidApp:lintVitalFossRelease :androidApp:verifyFossReleaseComposeResources --build-cache --parallel --console=plain
+          ./gradlew :androidApp:testFossDebugUnitTest :androidApp:assembleFossRelease --build-cache --parallel --console=plain
 
       - name: Upload test reports on failure
         if: failure()

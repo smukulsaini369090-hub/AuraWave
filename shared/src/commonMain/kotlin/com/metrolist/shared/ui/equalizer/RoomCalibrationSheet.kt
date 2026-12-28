@@ -59,7 +59,6 @@ import com.metrolist.shared.generated.resources.room_cal_confidence_retry
 import com.metrolist.shared.generated.resources.room_cal_error_title
 import com.metrolist.shared.generated.resources.room_cal_listening_noise
 import com.metrolist.shared.generated.resources.room_cal_mic_disclaimer
-import com.metrolist.shared.generated.resources.room_cal_mic_source
 import com.metrolist.shared.generated.resources.room_cal_on
 import com.metrolist.shared.generated.resources.room_cal_open_settings
 import com.metrolist.shared.generated.resources.room_cal_permission_denied
@@ -71,13 +70,13 @@ import com.metrolist.shared.generated.resources.room_cal_retry
 import com.metrolist.shared.generated.resources.room_cal_saved_summary
 import com.metrolist.shared.generated.resources.room_cal_start_button
 import com.metrolist.shared.generated.resources.room_cal_title
+import com.metrolist.shared.generated.resources.room_cal_tuned_for_device
 import com.metrolist.shared.ui.components.ExpressiveSwitch
 import com.metrolist.shared.ui.components.ModalBottomSheet
 import com.metrolist.shared.ui.components.rememberModalSheetState
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ln
-import kotlin.math.roundToInt
 
 @Composable
 fun RoomCalibrationSheet(
@@ -165,13 +164,6 @@ fun RoomCalibrationSheet(
                                 progress = { uiState.progress.coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (uiState.micSource.isNotBlank()) {
-                                Text(
-                                    text = stringResource(Res.string.room_cal_mic_source, uiState.micSource),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                             OutlinedButton(
                                 onClick = { host?.cancel() },
                                 modifier = Modifier.align(Alignment.End),
@@ -263,6 +255,7 @@ fun RoomCalibrationSheet(
                     if (result != null) {
                         RoomCalibrationResultView(
                             result = result,
+                            deviceLabel = calibration.deviceLabel,
                             enabled = calibration.roomEqEnabled,
                             onToggleEnabled = { AudiophileAutopilot.setDeviceRoomEqEnabled(it) },
                             onRecalibrate = {
@@ -294,12 +287,7 @@ fun RoomCalibrationSheet(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            text =
-                                                stringResource(
-                                                    Res.string.room_cal_saved_summary,
-                                                    savedRoom.bands.size,
-                                                    formatSignedOneDecimal(savedRoom.preampDb),
-                                                ),
+                                            text = stringResource(Res.string.room_cal_saved_summary),
                                             style = MaterialTheme.typography.titleSmall,
                                         )
                                         Text(
@@ -389,6 +377,7 @@ fun RoomCalibrationSheet(
 @Composable
 private fun RoomCalibrationResultView(
     result: RoomCalibrationResult,
+    deviceLabel: String,
     enabled: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
     onRecalibrate: () -> Unit,
@@ -396,8 +385,16 @@ private fun RoomCalibrationResultView(
 ) {
     val confidenceText =
         when (result.confidence) {
-            RoomCalibrationConfidence.GOOD -> stringResource(Res.string.room_cal_confidence_good)
-            RoomCalibrationConfidence.FAIR -> stringResource(Res.string.room_cal_confidence_fair)
+            RoomCalibrationConfidence.GOOD,
+            RoomCalibrationConfidence.FAIR,
+            -> {
+                if (deviceLabel.isNotBlank()) {
+                    stringResource(Res.string.room_cal_tuned_for_device, deviceLabel)
+                } else {
+                    stringResource(Res.string.room_cal_confidence_good)
+                }
+            }
+
             RoomCalibrationConfidence.LOW_SNR_RETRY -> stringResource(Res.string.room_cal_confidence_retry)
         }
     val badgeColor =
@@ -418,26 +415,13 @@ private fun RoomCalibrationResultView(
         color = badgeColor,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = confidenceText,
-                style = MaterialTheme.typography.titleSmall,
-                color = badgeFg,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text =
-                    "SNR ${formatOneDecimal(result.snrDb)} dB · Latency ${formatOneDecimal(result.detectedLatencyMs)} ms · " +
-                        "${result.profile.bands.size} bands · Preamp ${formatSignedOneDecimal(result.profile.preampDb)} dB",
-                style = MaterialTheme.typography.bodySmall,
-                color = badgeFg,
-            )
-            Text(
-                text = stringResource(Res.string.room_cal_mic_source, result.micSource),
-                style = MaterialTheme.typography.labelSmall,
-                color = badgeFg.copy(alpha = 0.85f),
-            )
-        }
+        Text(
+            text = confidenceText,
+            style = MaterialTheme.typography.titleSmall,
+            color = badgeFg,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(14.dp),
+        )
     }
 
     RoomCurveCanvas(
@@ -624,18 +608,4 @@ private fun RoomCurveCanvas(
             }
         }
     }
-}
-
-private fun formatOneDecimal(value: Double): String {
-    val scaled = (value * 10.0).roundToInt()
-    val sign = if (scaled < 0) "-" else ""
-    val a = abs(scaled)
-    return "$sign${a / 10}.${a % 10}"
-}
-
-private fun formatSignedOneDecimal(value: Double): String {
-    val scaled = (value * 10.0).roundToInt()
-    val sign = if (scaled > 0) "+" else if (scaled < 0) "-" else ""
-    val a = abs(scaled)
-    return "$sign${a / 10}.${a % 10}"
 }

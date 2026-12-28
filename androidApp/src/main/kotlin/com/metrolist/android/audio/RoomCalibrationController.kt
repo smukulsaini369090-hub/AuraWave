@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.metrolist.android.BuildConfig
 import com.metrolist.shared.audio.AudiophileAutopilot
 import com.metrolist.shared.audio.ROOM_CAL_NOISE_BASELINE_SEC
 import com.metrolist.shared.audio.ROOM_CAL_SAMPLE_RATE
@@ -106,9 +107,11 @@ class RoomCalibrationController(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (err: Throwable) {
-                    try {
-                        Log.w(TAG, "Calibration failed: ${err.message}")
-                    } catch (_: Throwable) {
+                    if (BuildConfig.DEBUG) {
+                        try {
+                            Log.w(TAG, "Calibration failed: ${err.message}")
+                        } catch (_: Throwable) {
+                        }
                     }
                     _state.update {
                         it.copy(
@@ -242,34 +245,36 @@ class RoomCalibrationController(
                 )
             }
 
-            try {
-                val us = java.util.Locale.US
-                val bandSummary =
-                    result.profile.bands.joinToString(",") { b ->
-                        String.format(us, "%.0fHz:%.1fdB@Q%.2f", b.frequencyHz, b.gainDb, b.q)
-                    }
-                Log.i(
-                    TAG,
-                    String.format(
-                        us,
-                        "Completed key=%s src=%s snr=%.1fdB noise=%.1fdB sweep=%.1fdB lag=%.1fms corr=%.3f psr=%.1f clip=%s(%d) conf=%s preamp=%.1fdB bands=%d [%s]",
-                        deviceKey,
-                        result.micSource,
-                        result.snrDb,
-                        result.noiseFloorDb,
-                        result.sweepLevelDb,
-                        result.detectedLatencyMs,
-                        result.syncCorrelation,
-                        result.syncPeakToMedian,
-                        result.clipped,
-                        result.clippedSampleCount,
-                        result.confidence,
-                        result.profile.preampDb,
-                        result.profile.bands.size,
-                        bandSummary,
-                    ),
-                )
-            } catch (_: Throwable) {
+            if (BuildConfig.DEBUG) {
+                try {
+                    val us = java.util.Locale.US
+                    val bandSummary =
+                        result.profile.bands.joinToString(",") { b ->
+                            String.format(us, "%.0fHz:%.1fdB@Q%.2f", b.frequencyHz, b.gainDb, b.q)
+                        }
+                    Log.i(
+                        TAG,
+                        String.format(
+                            us,
+                            "Completed key=%s src=%s snr=%.1fdB noise=%.1fdB sweep=%.1fdB lag=%.1fms corr=%.3f psr=%.1f clip=%s(%d) conf=%s preamp=%.1fdB bands=%d [%s]",
+                            deviceKey,
+                            result.micSource,
+                            result.snrDb,
+                            result.noiseFloorDb,
+                            result.sweepLevelDb,
+                            result.detectedLatencyMs,
+                            result.syncCorrelation,
+                            result.syncPeakToMedian,
+                            result.clipped,
+                            result.clippedSampleCount,
+                            result.confidence,
+                            result.profile.preampDb,
+                            result.profile.bands.size,
+                            bandSummary,
+                        ),
+                    )
+                } catch (_: Throwable) {
+                }
             }
 
             _state.value =

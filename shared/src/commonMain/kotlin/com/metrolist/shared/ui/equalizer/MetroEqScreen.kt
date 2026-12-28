@@ -114,7 +114,6 @@ import com.metrolist.shared.generated.resources.add
 import com.metrolist.shared.generated.resources.adjust_audio_equalizer
 import com.metrolist.shared.generated.resources.audio_boost
 import com.metrolist.shared.generated.resources.autoeq_active_summary
-import com.metrolist.shared.generated.resources.autoeq_apply
 import com.metrolist.shared.generated.resources.autoeq_auto_preamp_note
 import com.metrolist.shared.generated.resources.autoeq_clear
 import com.metrolist.shared.generated.resources.autoeq_error_empty
@@ -122,9 +121,6 @@ import com.metrolist.shared.generated.resources.autoeq_error_invalid_number
 import com.metrolist.shared.generated.resources.autoeq_error_no_filters
 import com.metrolist.shared.generated.resources.autoeq_error_too_large
 import com.metrolist.shared.generated.resources.autoeq_import_txt
-import com.metrolist.shared.generated.resources.autoeq_paste_dialog_title
-import com.metrolist.shared.generated.resources.autoeq_paste_placeholder
-import com.metrolist.shared.generated.resources.autoeq_paste_txt
 import com.metrolist.shared.generated.resources.autoeq_skipped_note
 import com.metrolist.shared.generated.resources.autoeq_trimmed_note
 import com.metrolist.shared.generated.resources.back
@@ -1368,7 +1364,6 @@ private fun DevicePrecisionCard() {
     val calibration by DeviceCalibrationStore.state.collectAsState()
     val pickerHost = LocalAutoEqProfilePicker.current
     val calibrationHost = LocalRoomCalibrationHost.current
-    var showPasteDialog by remember { mutableStateOf(false) }
     var showRoomSheet by remember { mutableStateOf(false) }
     var feedbackError by remember { mutableStateOf<StringResource?>(null) }
     var lastAutoPreamp by remember { mutableStateOf(false) }
@@ -1435,30 +1430,14 @@ private fun DevicePrecisionCard() {
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (launchAutoEqPicker != null) {
-                    FilledTonalButton(
-                        onClick = launchAutoEqPicker,
-                        modifier = Modifier.weight(1f),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.autoeq_import_txt),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = { showPasteDialog = true },
-                    modifier = if (launchAutoEqPicker != null) Modifier else Modifier.fillMaxWidth(),
+            if (launchAutoEqPicker != null) {
+                FilledTonalButton(
+                    onClick = launchAutoEqPicker,
+                    modifier = Modifier.fillMaxWidth(),
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(
-                        text = stringResource(Res.string.autoeq_paste_txt),
+                        text = stringResource(Res.string.autoeq_import_txt),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1487,12 +1466,7 @@ private fun DevicePrecisionCard() {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text =
-                                        stringResource(
-                                            Res.string.autoeq_active_summary,
-                                            autoProfile.bands.size,
-                                            formatEqSignedOneDecimal(autoProfile.preampDb),
-                                        ),
+                                    text = stringResource(Res.string.autoeq_active_summary),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1564,13 +1538,8 @@ private fun DevicePrecisionCard() {
                             text =
                                 if (roomProfile != null && roomProfile.bands.isNotEmpty()) {
                                     stringResource(
-                                        Res.string.room_cal_saved_summary,
-                                        roomProfile.bands.size,
-                                        formatEqSignedOneDecimal(roomProfile.preampDb),
-                                    ) + " · " +
-                                        stringResource(
-                                            if (calibration.roomEqEnabled) Res.string.room_cal_on else Res.string.room_cal_bypass,
-                                        )
+                                        if (calibration.roomEqEnabled) Res.string.room_cal_saved_summary else Res.string.room_cal_bypass,
+                                    )
                                 } else {
                                     stringResource(Res.string.room_cal_row_subtitle)
                                 },
@@ -1597,55 +1566,12 @@ private fun DevicePrecisionCard() {
         }
     }
 
-    if (showPasteDialog) {
-        val pasteState = remember { TextFieldState("") }
-        AlertDialog(
-            onDismissRequest = { showPasteDialog = false },
-            title = { Text(stringResource(Res.string.autoeq_paste_dialog_title)) },
-            text = {
-                OutlinedTextField(
-                    state = pasteState,
-                    placeholder = { Text(stringResource(Res.string.autoeq_paste_placeholder)) },
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        applyAutoEqText("AutoEQ Paste", pasteState.text.toString())
-                        showPasteDialog = false
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text(stringResource(Res.string.autoeq_apply))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showPasteDialog = false },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text(stringResource(Res.string.cancel))
-                }
-            },
-        )
-    }
-
     if (showRoomSheet) {
         RoomCalibrationSheet(
             calibration = calibration,
             onDismiss = { showRoomSheet = false },
         )
     }
-}
-
-private fun formatEqSignedOneDecimal(value: Double): String {
-    val scaled = (value * 10.0).roundToInt()
-    val sign = if (scaled > 0) "+" else if (scaled < 0) "-" else ""
-    val a = abs(scaled)
-    return "$sign${a / 10}.${a % 10}"
 }
 
 @Composable

@@ -14,6 +14,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.metrolist.android.BuildConfig
 import com.metrolist.shared.audio.ActiveAudioRoute
 import com.metrolist.shared.audio.AudioRouteCategory
 import com.metrolist.shared.audio.AudiophileAutopilot
@@ -62,7 +63,9 @@ internal class AudioRouteMonitor(
                             .getOrDefault(null)
                     if (remainingOutputs != null && remainingOutputs.none(::isUsbDevice)) {
                         usbDetachNotified = true
-                        Timber.tag(TAG).i("USB DAC removed with no remaining USB output; invoking auto-pause")
+                        if (BuildConfig.DEBUG) {
+                            Timber.tag(TAG).i("USB DAC removed with no remaining USB output; invoking auto-pause")
+                        }
                         handler.post(onUsbDacDetached)
                     }
                 }
@@ -77,7 +80,7 @@ internal class AudioRouteMonitor(
             manager.registerAudioDeviceCallback(deviceCallback, handler)
             registered = true
         }.onFailure { error ->
-            Timber.tag(TAG).w(error, "Failed to register AudioDeviceCallback")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).w(error, "Failed to register AudioDeviceCallback")
         }
         resolveAndNotify(force = true)
     }
@@ -94,7 +97,7 @@ internal class AudioRouteMonitor(
         runCatching {
             audioManager?.unregisterAudioDeviceCallback(deviceCallback)
         }.onFailure { error ->
-            Timber.tag(TAG).d(error, "Failed to unregister AudioDeviceCallback")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Failed to unregister AudioDeviceCallback")
         }
     }
 
@@ -112,7 +115,9 @@ internal class AudioRouteMonitor(
             return
         }
         lastRoute = route
-        Timber.tag(TAG).i("Active audio route: category=%s label=%s", route.category, route.label)
+        if (BuildConfig.DEBUG) {
+            Timber.tag(TAG).i("Active audio route: category=%s label=%s", route.category, route.label)
+        }
         AudiophileAutopilot.updateRoute(route)
         onRouteChanged(route)
     }

@@ -427,10 +427,34 @@ object AudiophileAutopilot {
         val route = _state.value.activeRoute
         manualOverride = null
         Settings.shared.audiophileAutopilotEnabled = true
+        Settings.shared.audioClarityMode = AudioClarityMode.UNBEATABLE
         Settings.shared.pureDirectMode = false
         Settings.shared.equalizerEnabled = false
+        Settings.shared.ultraAutopilotConfigured = true
         setCrystalOverrideSafe(CRYSTAL_OVERRIDE_AUTO)
         rememberDeviceChoiceSafe(route.deviceKey, DeviceAudioChoice.AUTO)
+        publish()
+    }
+
+    /**
+     * Switches cleanly between the two top-level Zero-Touch modes:
+     * `Pure Direct` (uncolored bypass of EQ/Crystal/Hall/BS2B) and `Auto` (full adaptive engine).
+     * Persists in DataStore and LRU-32 per-device memory so the choice survives restarts and reconnects.
+     */
+    fun setPureDirect(enabled: Boolean) {
+        if (!enabled) {
+            enableAuto()
+            return
+        }
+        val route = _state.value.activeRoute
+        manualOverride = null
+        Settings.shared.audiophileAutopilotEnabled = false
+        Settings.shared.pureDirectMode = true
+        Settings.shared.studioDspEnabled = false
+        Settings.shared.equalizerEnabled = false
+        Settings.shared.ultraAutopilotConfigured = true
+        setCrystalOverrideSafe(CRYSTAL_OVERRIDE_AUTO)
+        rememberDeviceChoiceSafe(route.deviceKey, DeviceAudioChoice.PURE_DIRECT)
         publish()
     }
 

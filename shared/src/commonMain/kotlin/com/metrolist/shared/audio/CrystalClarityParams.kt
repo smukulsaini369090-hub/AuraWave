@@ -5,9 +5,6 @@
 
 package com.metrolist.shared.audio
 
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.pow
 
 /**
@@ -150,28 +147,3 @@ data class CrystalDspTelemetry(
     val shortTermLufs: Float = -96f,
     val truePeakDbtp: Float = -96f,
 )
-
-/**
- * Lightweight KMP telemetry conduit updated at a throttled cadence (~10 Hz) when DSP is active.
- * Zero heap allocations when Crystal Clarity is bypassed.
- */
-object CrystalClarityTelemetryStore {
-    private val _telemetry = MutableStateFlow(CrystalDspTelemetry())
-    val telemetry: StateFlow<CrystalDspTelemetry> = _telemetry.asStateFlow()
-
-    fun publish(snapshot: CrystalDspTelemetry) {
-        _telemetry.value = snapshot
-    }
-
-    fun reset(
-        intensity: CrystalIntensity = CrystalIntensity.STUDIO,
-        peakCeilingDbtp: Float = CrystalClarityParams.WIRED_CEILING_DBTP,
-    ) {
-        _telemetry.value =
-            CrystalDspTelemetry(
-                enabled = false,
-                intensity = intensity,
-                peakCeilingDbtp = peakCeilingDbtp,
-            )
-    }
-}

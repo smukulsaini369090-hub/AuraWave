@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.media.audiofx.DynamicsProcessing
 import android.os.Build
+import com.metrolist.android.BuildConfig
 import com.metrolist.shared.audio.AudioRouteCategory
 import com.metrolist.shared.audio.AudiophileAutopilot
 import com.metrolist.shared.audio.SongAcousticProfile
@@ -100,21 +101,25 @@ internal class StudioDspManager(
             // Crystal Clarity owns 100% of EQ, de-essing, and -0.3 dBFS peak limiting in 32-bit float.
             updateUsbBitPerfectRouting(false, sampleRateHz)
             releaseEffect()
-            Timber.tag(TAG).d("applyDSP bypassed hardware DynamicsProcessing while Crystal Clarity is active")
+            if (BuildConfig.DEBUG) {
+                Timber.tag(TAG).d("applyDSP bypassed hardware DynamicsProcessing while Crystal Clarity is active")
+            }
             return
         }
 
         updateUsbBitPerfectRouting(bitPerfectEligible, sampleRateHz)
-        Timber.tag(TAG).d(
-            "applyDSP pureDirect=%b bitPerfect=%b dspEnabled=%b preset=%s hall=%b route=%s rate=%s",
-            pureDirect,
-            bitPerfectEligible,
-            dspEnabled,
-            preset,
-            concertHallActive,
-            AudiophileAutopilot.state.value.activeRoute.category,
-            sampleRateHz?.toString() ?: "auto",
-        )
+        if (BuildConfig.DEBUG) {
+            Timber.tag(TAG).d(
+                "applyDSP pureDirect=%b bitPerfect=%b dspEnabled=%b preset=%s hall=%b route=%s rate=%s",
+                pureDirect,
+                bitPerfectEligible,
+                dspEnabled,
+                preset,
+                concertHallActive,
+                AudiophileAutopilot.state.value.activeRoute.category,
+                sampleRateHz?.toString() ?: "auto",
+            )
+        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         if (!dspEnabled) {
@@ -208,7 +213,9 @@ internal class StudioDspManager(
     private fun markSessionUnavailableAndRelease(error: Throwable) {
         if (unavailableForSessionId != activeSessionId) {
             unavailableForSessionId = activeSessionId
-            Timber.tag(TAG).w(error, "DynamicsProcessing rejected by OEM HAL for sessionId=%d; degrading silently", activeSessionId)
+            if (BuildConfig.DEBUG) {
+                Timber.tag(TAG).w(error, "DynamicsProcessing rejected by OEM HAL for sessionId=%d; degrading silently", activeSessionId)
+            }
         }
         releaseEffect()
     }
@@ -234,15 +241,15 @@ internal class StudioDspManager(
         } catch (error: IllegalArgumentException) {
             dynamicsProcessing = null
             unavailableForSessionId = sessionId
-            Timber.tag(TAG).w(error, "DynamicsProcessing unavailable for sessionId=%d", sessionId)
+            if (BuildConfig.DEBUG) Timber.tag(TAG).w(error, "DynamicsProcessing unavailable for sessionId=%d", sessionId)
         } catch (error: UnsupportedOperationException) {
             dynamicsProcessing = null
             unavailableForSessionId = sessionId
-            Timber.tag(TAG).w(error, "DynamicsProcessing unsupported for sessionId=%d", sessionId)
+            if (BuildConfig.DEBUG) Timber.tag(TAG).w(error, "DynamicsProcessing unsupported for sessionId=%d", sessionId)
         } catch (error: RuntimeException) {
             dynamicsProcessing = null
             unavailableForSessionId = sessionId
-            Timber.tag(TAG).w(error, "DynamicsProcessing failed on OEM HAL for sessionId=%d", sessionId)
+            if (BuildConfig.DEBUG) Timber.tag(TAG).w(error, "DynamicsProcessing failed on OEM HAL for sessionId=%d", sessionId)
         }
     }
 
@@ -253,11 +260,11 @@ internal class StudioDspManager(
             fx.enabled = false
             fx.release()
         } catch (error: IllegalArgumentException) {
-            Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
         } catch (error: UnsupportedOperationException) {
-            Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
         } catch (error: RuntimeException) {
-            Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Error disabling/releasing DynamicsProcessing")
         }
     }
 
@@ -347,11 +354,13 @@ internal class StudioDspManager(
                     preferredBitPerfectAttributes = attrs
                     preferredBitPerfectSampleRate = bitPerfectMixer.format.sampleRate
                     AudiophileAutopilot.updateUsbBitPerfectActive(true)
-                    Timber.tag(TAG).i(
-                        "Enabled bit-perfect USB DAC mixer on %s (%d Hz)",
-                        usbOutput.productName,
-                        bitPerfectMixer.format.sampleRate,
-                    )
+                    if (BuildConfig.DEBUG) {
+                        Timber.tag(TAG).i(
+                            "Enabled bit-perfect USB DAC mixer on %s (%d Hz)",
+                            usbOutput.productName,
+                            bitPerfectMixer.format.sampleRate,
+                        )
+                    }
                 } else {
                     AudiophileAutopilot.updateUsbBitPerfectActive(false)
                 }
@@ -360,7 +369,7 @@ internal class StudioDspManager(
             }
         }.onFailure { error ->
             AudiophileAutopilot.updateUsbBitPerfectActive(false)
-            Timber.tag(TAG).d(error, "Bit-perfect USB mixer negotiation skipped")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Bit-perfect USB mixer negotiation skipped")
         }
     }
 
@@ -375,7 +384,7 @@ internal class StudioDspManager(
         runCatching {
             audioManager?.clearPreferredMixerAttributes(attrs, device)
         }.onFailure { error ->
-            Timber.tag(TAG).d(error, "Failed to clear preferred USB mixer attributes")
+            if (BuildConfig.DEBUG) Timber.tag(TAG).d(error, "Failed to clear preferred USB mixer attributes")
         }
     }
 }

@@ -11,14 +11,35 @@
 
 package com.metrolist.shared.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.metrolist.shared.audio.AudiophileAutopilot
+import com.metrolist.shared.audio.AutoEqParametricParser
+import com.metrolist.shared.audio.AutoEqParseResult
+import com.metrolist.shared.audio.DeviceCalibrationStore
+import com.metrolist.shared.audio.DeviceSubType
 import com.metrolist.shared.audio.parseLosslessMirrorUrls
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.playback.automix.Automix
@@ -29,6 +50,9 @@ import com.metrolist.shared.settings.ResumeOnOpenMode
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.StudioDspPreset
 import com.metrolist.shared.ui.components.mixingTitle
+import com.metrolist.shared.ui.equalizer.LocalAutoEqProfilePicker
+import com.metrolist.shared.ui.equalizer.LocalRoomCalibrationHost
+import com.metrolist.shared.ui.equalizer.RoomCalibrationSheet
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatPlaybackPitch
 import com.metrolist.shared.utils.formatPlaybackSpeed
@@ -49,22 +73,16 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             SettingsChoice("AUTO", stringResource(Res.string.audio_quality_auto)),
             SettingsChoice("HIGH", stringResource(Res.string.audio_quality_high)),
         )
-    val soundProfileChoices =
+    val audioModeChoices =
         listOf(
-            SettingsChoice("AUTO", stringResource(Res.string.ultra_profile_auto)),
-            SettingsChoice("CONCERT_HALL", stringResource(Res.string.ultra_profile_concert_hall)),
-            SettingsChoice("CLARITY", stringResource(Res.string.ultra_profile_clarity)),
-            SettingsChoice("BASS", stringResource(Res.string.ultra_profile_bass)),
-            SettingsChoice("FLAT", stringResource(Res.string.ultra_profile_flat)),
+            SettingsChoice("AUTO", stringResource(Res.string.audio_mode_auto)),
+            SettingsChoice("PURE_DIRECT", stringResource(Res.string.pure_direct_short)),
         )
-    val selectedSoundProfileId =
-        when {
-            settings.audiophileAutopilotEnabled -> "AUTO"
-            settings.pureDirectMode -> "FLAT"
-            settings.studioDspEnabled && settings.studioDspPreset == StudioDspPreset.CONCERT_HALL -> "CONCERT_HALL"
-            settings.studioDspEnabled && settings.studioDspPreset == StudioDspPreset.STUDIO_VOCAL_CLARITY -> "CLARITY"
-            settings.studioDspEnabled && settings.studioDspPreset == StudioDspPreset.DEEP_SUB_BASS -> "BASS"
-            else -> "FLAT"
+    val selectedAudioModeId =
+        if (!settings.audiophileAutopilotEnabled && settings.pureDirectMode) {
+            "PURE_DIRECT"
+        } else {
+            "AUTO"
         }
     val audioClarityChoices =
         listOf(
@@ -333,70 +351,26 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             }
         }
         group("sound", stringResource(Res.string.settings_sound)) {
-            switch(
-                id = "audiophileAutopilotEnabled",
-                title = stringResource(Res.string.ultra_autopilot_title),
-                checked = settings.audiophileAutopilotEnabled,
-                description = stringResource(Res.string.ultra_autopilot_summary),
-            ) { enabled ->
-                if (enabled) {
-                    AudiophileAutopilot.activateUltraAudio()
+            choice(
+                id = "ultraSoundMode",
+                title = stringResource(Res.string.audio_mode_title),
+                valueLabel = audioModeChoices.first { it.id == selectedAudioModeId }.label,
+                choices = audioModeChoices,
+                selectedChoiceId = selectedAudioModeId,
+                description = stringResource(Res.string.audio_mode_summary),
+            ) { choiceId ->
+                if (choiceId == "PURE_DIRECT") {
+                    AudiophileAutopilot.setPureDirect(true)
                 } else {
-                    AudiophileAutopilot.skipUltraAudio()
+                    AudiophileAutopilot.enableAuto()
                 }
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
-            choice(
-                id = "ultraSoundProfile",
-                title = stringResource(Res.string.ultra_sound_profile),
-                valueLabel = soundProfileChoices.first { it.id == selectedSoundProfileId }.label,
-                choices = soundProfileChoices,
-                selectedChoiceId = selectedSoundProfileId,
-            ) { choiceId ->
-                settings.crystalClarityOverride = AudiophileAutopilot.CRYSTAL_OVERRIDE_AUTO
-                when (choiceId) {
-                    "AUTO" -> {
-                        settings.equalizerEnabled = false
-                        AudiophileAutopilot.enableAuto()
-                    }
-
-                    "CONCERT_HALL" -> {
-                        settings.equalizerEnabled = false
-                        settings.audiophileAutopilotEnabled = false
-                        settings.pureDirectMode = false
-                        settings.studioDspEnabled = true
-                        settings.studioDspPreset = StudioDspPreset.CONCERT_HALL
-                        AudiophileAutopilot.refresh()
-                    }
-
-                    "CLARITY" -> {
-                        settings.equalizerEnabled = false
-                        settings.audiophileAutopilotEnabled = false
-                        settings.pureDirectMode = false
-                        settings.studioDspEnabled = true
-                        settings.studioDspPreset = StudioDspPreset.STUDIO_VOCAL_CLARITY
-                        AudiophileAutopilot.refresh()
-                    }
-
-                    "BASS" -> {
-                        settings.equalizerEnabled = false
-                        settings.audiophileAutopilotEnabled = false
-                        settings.pureDirectMode = false
-                        settings.studioDspEnabled = true
-                        settings.studioDspPreset = StudioDspPreset.DEEP_SUB_BASS
-                        AudiophileAutopilot.refresh()
-                    }
-
-                    "FLAT" -> {
-                        settings.equalizerEnabled = false
-                        settings.audiophileAutopilotEnabled = false
-                        settings.pureDirectMode = true
-                        settings.studioDspEnabled = false
-                        settings.studioDspPreset = StudioDspPreset.REFERENCE_FLAT
-                        AudiophileAutopilot.refresh()
-                    }
-                }
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            custom(
+                id = "activeAudioDeviceCard",
+                title = stringResource(Res.string.audio_active_device_title),
+            ) { _ ->
+                ActiveAudioDeviceSettingsCard(isPureDirect = selectedAudioModeId == "PURE_DIRECT")
             }
             if (settings.devtoolsUnlocked) {
                 switch(
@@ -430,28 +404,28 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     settings.studioDspPreset = StudioDspPreset.valueOf(it)
                     host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
                 }
-            }
-            switch(
-                "audioNormalization",
-                stringResource(Res.string.audio_normalization),
-                checked = settings.audioNormalization,
-                enabled = !settings.audiophileAutopilotEnabled && !settings.pureDirectMode,
-                description = stringResource(Res.string.settings_normalization_summary),
-            ) {
-                settings.audioNormalization = it
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-            }
-            choice(
-                id = "loudnessLevel",
-                title = stringResource(Res.string.loudness_level),
-                valueLabel = loudnessLevelChoices.first { it.id == settings.loudnessLevel.name }.label,
-                choices = loudnessLevelChoices,
-                selectedChoiceId = settings.loudnessLevel.name,
-                enabled = settings.audioNormalization,
-                description = stringResource(Res.string.settings_loudness_target_summary),
-            ) {
-                settings.loudnessLevel = LoudnessLevel.valueOf(it)
-                host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+                switch(
+                    "audioNormalization",
+                    stringResource(Res.string.audio_normalization),
+                    checked = settings.audioNormalization,
+                    enabled = !settings.audiophileAutopilotEnabled && !settings.pureDirectMode,
+                    description = stringResource(Res.string.settings_normalization_summary),
+                ) {
+                    settings.audioNormalization = it
+                    host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+                }
+                choice(
+                    id = "loudnessLevel",
+                    title = stringResource(Res.string.loudness_level),
+                    valueLabel = loudnessLevelChoices.first { it.id == settings.loudnessLevel.name }.label,
+                    choices = loudnessLevelChoices,
+                    selectedChoiceId = settings.loudnessLevel.name,
+                    enabled = settings.audioNormalization,
+                    description = stringResource(Res.string.settings_loudness_target_summary),
+                ) {
+                    settings.loudnessLevel = LoudnessLevel.valueOf(it)
+                    host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+                }
             }
             if (SettingsPageId.EQUALIZER in host.availablePages) {
                 navigation(
@@ -702,6 +676,143 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             confirmLabel = stringResource(Res.string.continue_action),
             onConfirm = { settings.automixMobileData = true },
             onDismiss = { confirmAutomixMobileData = false },
+        )
+    }
+}
+
+@Composable
+private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
+    val autopilotState by AudiophileAutopilot.state.collectAsState()
+    val calibration by DeviceCalibrationStore.state.collectAsState()
+    val pickerHost = LocalAutoEqProfilePicker.current
+    val calibrationHost = LocalRoomCalibrationHost.current
+    var showRoomSheet by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf(false) }
+
+    val launchPicker =
+        pickerHost?.rememberLauncher { fileName, content ->
+            when (val result = AutoEqParametricParser.parse(content, profileName = fileName)) {
+                is AutoEqParseResult.Success -> {
+                    AudiophileAutopilot.setDeviceAutoEq(result.profile, enabled = true)
+                    importError = false
+                }
+
+                is AutoEqParseResult.Failure -> {
+                    importError = true
+                }
+            }
+        }
+
+    val route = autopilotState.activeRoute
+    val deviceLabel = route.label.ifBlank { stringResource(Res.string.device_precision_default_device) }
+    val statusText =
+        if (isPureDirect) {
+            stringResource(Res.string.audio_device_pure_direct_status)
+        } else {
+            stringResource(
+                when (route.subType) {
+                    DeviceSubType.CAR_ANDROID_AUTO,
+                    DeviceSubType.BT_CAR_HIGH_CONF,
+                    -> Res.string.audio_device_class_car
+
+                    DeviceSubType.BT_SOUNDBAR_HIGH_CONF -> Res.string.audio_device_class_soundbar
+                    DeviceSubType.HOME_AUDIO_ARC -> Res.string.audio_device_class_home_audio
+                    DeviceSubType.BT_HEADPHONES -> Res.string.audio_device_class_bt_headphones
+                    DeviceSubType.BT_GENERIC -> Res.string.audio_device_class_bt_generic
+                    DeviceSubType.WIRED_HEADPHONES -> Res.string.audio_device_class_wired
+                    DeviceSubType.USB_DAC -> Res.string.audio_device_class_usb_dac
+                    DeviceSubType.SPEAKER_STEREO,
+                    DeviceSubType.SPEAKER_MONO,
+                    -> Res.string.audio_device_class_speaker
+                },
+            )
+        }
+    val hasRoomActive = calibration.roomEqEnabled && calibration.roomEqProfile?.bands?.isNotEmpty() == true
+    val hasAutoEqActive = calibration.autoEqEnabled && calibration.autoEqProfile?.bands?.isNotEmpty() == true
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = deviceLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!isPureDirect && (hasRoomActive || hasAutoEqActive)) {
+                    val activeBadge =
+                        listOfNotNull(
+                            if (hasRoomActive) stringResource(Res.string.audio_device_room_active) else null,
+                            if (hasAutoEqActive) stringResource(Res.string.audio_device_headphone_eq_active) else null,
+                        ).joinToString(" · ")
+                    Text(
+                        text = activeBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (importError) {
+                Text(
+                    text = stringResource(Res.string.audio_device_eq_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (calibrationHost != null || launchPicker != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (calibrationHost != null) {
+                        FilledTonalButton(
+                            onClick = { showRoomSheet = true },
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.room_cal_calibrate_cta),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (launchPicker != null) {
+                        OutlinedButton(
+                            onClick = launchPicker,
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.autoeq_import_txt),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRoomSheet) {
+        RoomCalibrationSheet(
+            calibration = calibration,
+            onDismiss = { showRoomSheet = false },
         )
     }
 }

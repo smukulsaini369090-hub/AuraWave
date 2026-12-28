@@ -11,8 +11,8 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.metrolist.android.BuildConfig
 import com.metrolist.shared.audio.CrystalClarityParams
-import com.metrolist.shared.audio.CrystalClarityTelemetryStore
 import com.metrolist.shared.audio.CrystalDspTelemetry
 import com.metrolist.shared.audio.LufsLoudnessMeter
 import com.metrolist.shared.audio.TruePeakFirEstimator
@@ -142,9 +142,42 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
     var speakerExcursionCutDb: Float = 0f
         private set
 
-    @Volatile
-    var lastTelemetry: CrystalDspTelemetry = CrystalDspTelemetry()
-        private set
+    @Volatile private var snapEnabled: Boolean = false
+    @Volatile private var snapIntensity: CrystalIntensity = CrystalIntensity.STUDIO
+    @Volatile private var snapVocalLiftDb: Float = 0f
+    @Volatile private var snapDeEssDb: Float = 0f
+    @Volatile private var snapHarshDb: Float = 0f
+    @Volatile private var snapLimiterGrDb: Float = 0f
+    @Volatile private var snapInRmsDbfs: Float = -96f
+    @Volatile private var snapOutRmsDbfs: Float = -96f
+    @Volatile private var snapCeilingDbtp: Float = CrystalClarityParams.WIRED_CEILING_DBTP
+    @Volatile private var snapMonoGuard: Float = 0f
+    @Volatile private var snapMomentaryLufs: Float = -96f
+    @Volatile private var snapShortTermLufs: Float = -96f
+    @Volatile private var snapTruePeakDbtp: Float = -96f
+
+    /**
+     * On-demand snapshot assembled strictly when queried (e.g. unit tests / debug diagnostics).
+     * Zero heap allocations and zero StateFlow publishing occur on the production audio thread.
+     */
+    val lastTelemetry: CrystalDspTelemetry
+        get() =
+            CrystalDspTelemetry(
+                enabled = snapEnabled,
+                intensity = snapIntensity,
+                processedFrames = processedFrames,
+                vocalLiftDb = snapVocalLiftDb,
+                dynamicDeEssDb = snapDeEssDb,
+                harshnessCutDb = snapHarshDb,
+                limiterGainReductionDb = snapLimiterGrDb,
+                inputRmsDbfs = snapInRmsDbfs,
+                outputRmsDbfs = snapOutRmsDbfs,
+                peakCeilingDbtp = snapCeilingDbtp,
+                monoGuardAmount = snapMonoGuard,
+                momentaryLufs = snapMomentaryLufs,
+                shortTermLufs = snapShortTermLufs,
+                truePeakDbtp = snapTruePeakDbtp,
+            )
 
     private var sampleRate = 0
     private var isFloatEncoding = false
@@ -403,16 +436,22 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             if (lastPublishedEnabled) {
                 lastPublishedEnabled = false
                 lastPublishedIntensity = target.intensity
-                val idleSnapshot =
-                    CrystalDspTelemetry(
-                        enabled = false,
-                        intensity = target.intensity,
-                        processedFrames = processedFrames,
-                        peakCeilingDbtp = target.truePeakCeilingDbtp,
-                    )
-                lastTelemetry = idleSnapshot
-                CrystalClarityTelemetryStore.publish(idleSnapshot)
-                logInfo("Crystal OFF (bypass) intensity=${target.intensity} processed=$processedFrames")
+                snapEnabled = false
+                snapIntensity = target.intensity
+                snapVocalLiftDb = 0f
+                snapDeEssDb = 0f
+                snapHarshDb = 0f
+                snapLimiterGrDb = 0f
+                snapInRmsDbfs = -96f
+                snapOutRmsDbfs = -96f
+                snapCeilingDbtp = target.truePeakCeilingDbtp
+                snapMonoGuard = 0f
+                snapMomentaryLufs = -96f
+                snapShortTermLufs = -96f
+                snapTruePeakDbtp = -96f
+                if (BuildConfig.DEBUG) {
+                    logInfo("Crystal OFF (bypass) intensity=${target.intensity} processed=$processedFrames")
+                }
             }
             val output = replaceOutputBuffer(remainingBytes)
             output.order(inputBuffer.order())
@@ -781,16 +820,18 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             meterSampleCounter++
             if (meterSampleCounter >= meterPublishIntervalFrames) {
                 meterSampleCounter = 0
-                publishTelemetry(target.enabled, target.intensity)
+                recordTelemetryPrimitives(target.enabled, target.intensity)
             }
-            logSampleCounter++
-            if (logSampleCounter >= logIntervalFrames) {
-                logSampleCounter = 0
-                if (isDebugTelemetryEnabled()) {
-                    val t = lastTelemetry
-                    logInfo(
-                        "Crystal ${t.intensity.name} frames=${t.processedFrames} lift=+${formatOneDec(t.vocalLiftDb)}dB deEss=-${formatOneDec(t.dynamicDeEssDb)}dB harsh=-${formatOneDec(t.harshnessCutDb)}dB limGR=-${formatOneDec(t.limiterGainReductionDb)}dB ceil=${formatOneDec(t.peakCeilingDbtp)}dBTP rms=${formatOneDec(t.inputRmsDbfs)}->${formatOneDec(t.outputRmsDbfs)}dBFS lufs=${formatOneDec(t.momentaryLufs)}/${formatOneDec(t.shortTermLufs)}LUFS tp=${formatOneDec(t.truePeakDbtp)}dBTP mono=${formatTwoDec(t.monoGuardAmount)}",
-                    )
+            if (BuildConfig.DEBUG) {
+                logSampleCounter++
+                if (logSampleCounter >= logIntervalFrames) {
+                    logSampleCounter = 0
+                    if (isDebugTelemetryEnabled()) {
+                        val t = lastTelemetry
+                        logInfo(
+                            "Crystal ${t.intensity.name} frames=${t.processedFrames} lift=+${formatOneDec(t.vocalLiftDb)}dB deEss=-${formatOneDec(t.dynamicDeEssDb)}dB harsh=-${formatOneDec(t.harshnessCutDb)}dB limGR=-${formatOneDec(t.limiterGainReductionDb)}dB ceil=${formatOneDec(t.peakCeilingDbtp)}dBTP rms=${formatOneDec(t.inputRmsDbfs)}->${formatOneDec(t.outputRmsDbfs)}dBFS lufs=${formatOneDec(t.momentaryLufs)}/${formatOneDec(t.shortTermLufs)}LUFS tp=${formatOneDec(t.truePeakDbtp)}dBTP mono=${formatTwoDec(t.monoGuardAmount)}",
+                        )
+                    }
                 }
             }
         }
@@ -803,7 +844,7 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         if (!lastPublishedEnabled || lastPublishedIntensity != target.intensity) {
             lastPublishedEnabled = target.enabled
             lastPublishedIntensity = target.intensity
-            publishTelemetry(target.enabled, target.intensity)
+            recordTelemetryPrimitives(target.enabled, target.intensity)
         }
     }
 
@@ -1054,7 +1095,7 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         meterOutPower = flushDenormal(meterAlpha * meterOutPower + (1f - meterAlpha) * outPwr)
     }
 
-    private fun publishTelemetry(
+    private fun recordTelemetryPrimitives(
         enabled: Boolean,
         intensity: CrystalIntensity,
     ) {
@@ -1069,25 +1110,19 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             } else {
                 -96f
             }
-        val snapshot =
-            CrystalDspTelemetry(
-                enabled = enabled,
-                intensity = intensity,
-                processedFrames = processedFrames,
-                vocalLiftDb = effectiveLiftDb,
-                dynamicDeEssDb = currentDeEssCutDb,
-                harshnessCutDb = currentHarshCutDb,
-                limiterGainReductionDb = peakLimiterGrDb,
-                inputRmsDbfs = inDb,
-                outputRmsDbfs = outDb,
-                peakCeilingDbtp = ceilingDbtp,
-                monoGuardAmount = currentMonoGuard,
-                momentaryLufs = lufsMeter.momentaryLufs,
-                shortTermLufs = lufsMeter.shortTermLufs,
-                truePeakDbtp = tpDb,
-            )
-        lastTelemetry = snapshot
-        CrystalClarityTelemetryStore.publish(snapshot)
+        snapEnabled = enabled
+        snapIntensity = intensity
+        snapVocalLiftDb = effectiveLiftDb
+        snapDeEssDb = currentDeEssCutDb
+        snapHarshDb = currentHarshCutDb
+        snapLimiterGrDb = peakLimiterGrDb
+        snapInRmsDbfs = inDb
+        snapOutRmsDbfs = outDb
+        snapCeilingDbtp = ceilingDbtp
+        snapMonoGuard = currentMonoGuard
+        snapMomentaryLufs = lufsMeter.momentaryLufs
+        snapShortTermLufs = lufsMeter.shortTermLufs
+        snapTruePeakDbtp = tpDb
     }
 
     private fun setCrossoverFilters(
@@ -1409,13 +1444,18 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun isDebugTelemetryEnabled(): Boolean =
-        try {
-            Log.isLoggable(TAG, Log.DEBUG)
-        } catch (_: Throwable) {
+        if (!BuildConfig.DEBUG) {
             false
+        } else {
+            try {
+                Log.isLoggable(TAG, Log.DEBUG)
+            } catch (_: Throwable) {
+                false
+            }
         }
 
     private fun logInfo(message: String) {
+        if (!BuildConfig.DEBUG) return
         if (!isDebugTelemetryEnabled()) return
         try {
             Log.i(TAG, message)
