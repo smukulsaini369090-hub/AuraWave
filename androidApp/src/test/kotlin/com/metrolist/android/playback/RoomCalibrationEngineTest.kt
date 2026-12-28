@@ -144,4 +144,60 @@ class RoomCalibrationEngineTest {
         assertTrue("Flat room latency should be near 0 ms (was ${result.detectedLatencyMs} ms)", abs(result.detectedLatencyMs) <= 2.0)
         assertTrue("Flat room should need no EQ corrections", result.profile.bands.isEmpty())
     }
+
+    @Test
+    fun highLatency600msSoundbarWithTapClickAndReverbSucceeds() {
+        val fs = ROOM_CAL_SAMPLE_RATE
+        val probe = RoomCalibrationEngine.generateProbeSignal(fs)
+        val latency = (0.600 * fs).toInt() // 600 ms soundbar BT latency (matches Aavante Bar 1800v2)
+        val rng = Random(7)
+        val noiseAmp = 10.0.pow(-42.0 / 20.0).toFloat()
+        val recorded = FloatArray(RoomCalibrationEngine.totalRecordSamples) {
+            (rng.nextFloat() * 2f - 1f) * noiseAmp
+        }
+
+        // Add a brief 80 ms screen-tap / BT pause click inside the noise baseline window.
+        val tapStart = (0.10 * fs).toInt()
+        val tapEnd = (0.18 * fs).toInt()
+        for (i in tapStart until tapEnd) {
+            recorded[i] += 0.25f * kotlin.math.sin(2.0 * kotlin.math.PI * 180.0 * i / fs).toFloat()
+        }
+
+        // Add realistic reverberant multi-echo reflections that lower raw chirp correlation.
+        val echoes = listOf(0 to 0.35f, 180 to 0.28f, 430 to 0.22f, 920 to 0.17f, 1850 to 0.13f, 3400 to 0.09f)
+        for ((offset, gain) in echoes) {
+            val base = latency + offset
+            for (i in probe.indices) {
+                val dst = base + i
+                if (dst < recorded.size) {
+                    recorded[dst] = (recorded[dst] + probe[i] * gain).coerceIn(-0.95f, 0.95f)
+                }
+            }
+        }
+
+        val result = RoomCalibrationEngine.analyze(recorded, "BLUETOOTH:aavante bar 1800v2", "VOICE_RECOGNITION", fs)
+        println(
+            "RoomCalSoundbarTest: lag=${"%.2f".format(result.detectedLatencyMs)}ms " +
+                "snr=${"%.1f".format(result.snrDb)}dB noise=${"%.1f".format(result.noiseFloorDb)}dB " +
+                "corr=${"%.3f".format(result.syncCorrelation)} psr=${"%.1f".format(result.syncPeakToMedian)} conf=${result.confidence}",
+        )
+        assertTrue("Expected latency near 600 ms, got ${result.detectedLatencyMs} ms", abs(result.detectedLatencyMs - 600.0) <= 10.0)
+        assertTrue("Reverb + tap click must still pass (got ${result.confidence})", result.confidence != RoomCalibrationConfidence.LOW_SNR_RETRY)
+    }
+
+    @Test
+    fun mutedSpeakerPureNoiseIsRejected() {
+        val fs = ROOM_CAL_SAMPLE_RATE
+        val rng = Random(123)
+        val noiseAmp = 10.0.pow(-38.0 / 20.0).toFloat()
+        val recorded = FloatArray(RoomCalibrationEngine.totalRecordSamples) {
+            (rng.nextFloat() * 2f - 1f) * noiseAmp
+        }
+        val result = RoomCalibrationEngine.analyze(recorded, "BLUETOOTH:muted", "VOICE_RECOGNITION", fs)
+        println(
+            "RoomCalMutedTest: snr=${"%.1f".format(result.snrDb)}dB corr=${"%.3f".format(result.syncCorrelation)} " +
+                "psr=${"%.1f".format(result.syncPeakToMedian)} conf=${result.confidence}",
+        )
+        assertEquals(RoomCalibrationConfidence.LOW_SNR_RETRY, result.confidence)
+    }
 }

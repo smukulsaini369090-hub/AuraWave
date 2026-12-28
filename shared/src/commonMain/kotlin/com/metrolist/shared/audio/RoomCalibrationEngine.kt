@@ -23,7 +23,7 @@ const val ROOM_CAL_SYNC_CHIRP_SEC = 0.15
 const val ROOM_CAL_GUARD_GAP_SEC = 0.25
 const val ROOM_CAL_LOG_SWEEP_SEC = 4.00
 const val ROOM_CAL_TAIL_SEC = 0.60
-const val ROOM_CAL_EXTRA_RECORD_MARGIN_SEC = 0.60
+const val ROOM_CAL_EXTRA_RECORD_MARGIN_SEC = 1.10
 
 const val ROOM_CAL_SWEEP_F1_HZ = 40.0
 const val ROOM_CAL_SWEEP_F2_HZ = 16_000.0
@@ -62,6 +62,10 @@ data class RoomCalibrationResult(
     val confidence: RoomCalibrationConfidence,
     val residualRmsBeforeDb: Double,
     val residualRmsAfterDb: Double,
+    val syncCorrelation: Double = 0.0,
+    val syncPeakToMedian: Double = 0.0,
+    val noiseFloorDb: Double = -100.0,
+    val sweepLevelDb: Double = -100.0,
 )
 
 /**
@@ -90,6 +94,8 @@ object RoomCalibrationEngine {
     private const val MAX_CLIPPED_SAMPLES = 20
     private const val MAX_LATENCY_SEARCH_MS = 1_000.0
     private const val MIN_SYNC_CORRELATION = 0.08
+    private const val MIN_REVERB_SYNC_CORRELATION = 0.022
+    private const val MIN_SYNC_PEAK_TO_MEDIAN = 8.0
     private const val SNR_GOOD_DB = 22.0
     private const val SNR_FAIR_DB = 15.0
 
@@ -183,9 +189,10 @@ object RoomCalibrationEngine {
         }
         val clipped = clippedCount > MAX_CLIPPED_SAMPLES
 
-        val noiseStartIdx = (0.02 * fs).roundToInt().coerceAtMost(recorded.size)
+        val noiseStartIdx = (0.04 * fs).roundToInt().coerceAtMost(recorded.size)
         val noiseEndIdx = (0.38 * fs).roundToInt().coerceAtMost(recorded.size)
-        val noiseRms = computeRms(recorded, noiseStartIdx, noiseEndIdx)
+        val noiseRms = computeRobustNoiseRms(recorded, noiseStartIdx, noiseEndIdx, fs)
+        val noiseFloorDb = 20.0 * log10(noiseRms.coerceAtLeast(1e-6))
 
         val syncChirp = generateSyncChirp(fs, syncLen)
         val maxLagSamples = (MAX_LATENCY_SEARCH_MS * 0.001 * fs).roundToInt()
@@ -202,6 +209,7 @@ object RoomCalibrationEngine {
         val alignedSweepStart = (sweepStart + detectedLagSamples).coerceIn(0, recorded.size)
         val alignedSweepEnd = (alignedSweepStart + swpLen).coerceIn(alignedSweepStart, recorded.size)
         val sweepRms = computeRms(recorded, alignedSweepStart, alignedSweepEnd)
+        val sweepLevelDb = 20.0 * log10(sweepRms.coerceAtLeast(1e-6))
         val snrDb =
             if (sweepRms <= 1e-9 || alignedSweepEnd - alignedSweepStart < swpLen / 2) {
                 0.0
@@ -220,7 +228,19 @@ object RoomCalibrationEngine {
 
         val curveHz = buildLogCurveFrequencies(ROOM_CAL_CURVE_POINTS, ROOM_CAL_CURVE_MIN_HZ, ROOM_CAL_CURVE_MAX_HZ)
         if (recSegment.size < swpLen / 2) {
-            return emptyFallbackResult(deviceKey, micSource, snrDb, detectedLatencyMs, clipped, clippedCount, curveHz)
+            return emptyFallbackResult(
+                deviceKey = deviceKey,
+                micSource = micSource,
+                snrDb = snrDb,
+                latencyMs = detectedLatencyMs,
+                clipped = clipped,
+                clippedCount = clippedCount,
+                curveHz = curveHz,
+                syncCorrelation = lagResult.correlation,
+                syncPeakToMedian = lagResult.peakToMedianRatio,
+                noiseFloorDb = noiseFloorDb,
+                sweepLevelDb = sweepLevelDb,
+            )
         }
 
         // Farina deconvolution: convolve aligned recording with amplitude-compensated reversed sweep.
@@ -245,11 +265,15 @@ object RoomCalibrationEngine {
         val rmsAfter = computeRmsInRange(curveHz, correctedCurve, 55.0, 8_000.0)
         val peakCutMax = bands.minOfOrNull { it.gainDb }?.coerceAtMost(0.0) ?: 0.0
 
+        val syncLocked =
+            lagResult.correlation >= MIN_SYNC_CORRELATION ||
+                (lagResult.correlation >= MIN_REVERB_SYNC_CORRELATION && lagResult.peakToMedianRatio >= MIN_SYNC_PEAK_TO_MEDIAN)
+
         val confidence =
             when {
                 clipped -> RoomCalibrationConfidence.LOW_SNR_RETRY
                 snrDb < SNR_FAIR_DB -> RoomCalibrationConfidence.LOW_SNR_RETRY
-                lagResult.correlation < MIN_SYNC_CORRELATION -> RoomCalibrationConfidence.LOW_SNR_RETRY
+                !syncLocked -> RoomCalibrationConfidence.LOW_SNR_RETRY
                 snrDb < SNR_GOOD_DB -> RoomCalibrationConfidence.FAIR
                 else -> RoomCalibrationConfidence.GOOD
             }
@@ -278,12 +302,17 @@ object RoomCalibrationEngine {
             confidence = confidence,
             residualRmsBeforeDb = rmsBefore,
             residualRmsAfterDb = rmsAfter,
+            syncCorrelation = lagResult.correlation,
+            syncPeakToMedian = lagResult.peakToMedianRatio,
+            noiseFloorDb = noiseFloorDb,
+            sweepLevelDb = sweepLevelDb,
         )
     }
 
     private data class LagResult(
         val lagSamples: Int,
         val correlation: Double,
+        val peakToMedianRatio: Double,
     )
 
     private fun detectLatencyByCrossCorrelation(
@@ -292,11 +321,11 @@ object RoomCalibrationEngine {
         expectedStart: Int,
         maxLagSamples: Int,
     ): LagResult {
-        if (recorded.isEmpty() || syncChirp.isEmpty()) return LagResult(0, 0.0)
+        if (recorded.isEmpty() || syncChirp.isEmpty()) return LagResult(0, 0.0, 0.0)
         val searchEnd = (expectedStart + syncChirp.size + maxLagSamples).coerceAtMost(recorded.size)
         val searchStart = expectedStart.coerceAtMost(searchEnd)
         val segLen = searchEnd - searchStart
-        if (segLen < syncChirp.size / 2) return LagResult(0, 0.0)
+        if (segLen < syncChirp.size / 2) return LagResult(0, 0.0, 0.0)
 
         val fftSize = nextPowerOfTwo(segLen + syncChirp.size)
         val sigRe = DoubleArray(fftSize)
@@ -341,6 +370,20 @@ object RoomCalibrationEngine {
             }
         }
 
+        // Compute median correlation magnitude across search lags (stride 16 for speed).
+        val stride = 16
+        val sampleCount = (maxSearchLag / stride) + 1
+        val sampled = DoubleArray(sampleCount)
+        var idx = 0
+        var lag = 0
+        while (lag <= maxSearchLag && idx < sampleCount) {
+            sampled[idx++] = abs(sigRe[baseOffset + lag])
+            lag += stride
+        }
+        sampled.sort(0, idx)
+        val medianAbs = if (idx > 0) sampled[idx / 2].coerceAtLeast(1e-18) else 1e-18
+        val peakToMedian = (bestAbs / medianAbs).coerceIn(0.0, 999.0)
+
         // Normalized correlation against local window energy.
         val winStart = (searchStart + bestLag).coerceIn(0, recorded.size)
         val winEnd = (winStart + syncChirp.size).coerceIn(winStart, recorded.size)
@@ -351,7 +394,7 @@ object RoomCalibrationEngine {
         }
         val denom = sqrt((chirpEnergy * localEnergy).coerceAtLeast(1e-24))
         val normalizedCorr = (bestAbs / denom).coerceIn(0.0, 1.0)
-        return LagResult(bestLag, normalizedCorr)
+        return LagResult(bestLag, normalizedCorr, peakToMedian)
     }
 
     internal fun deconvolveFarina(
@@ -649,6 +692,10 @@ object RoomCalibrationEngine {
         clipped: Boolean,
         clippedCount: Int,
         curveHz: List<Double>,
+        syncCorrelation: Double = 0.0,
+        syncPeakToMedian: Double = 0.0,
+        noiseFloorDb: Double = -100.0,
+        sweepLevelDb: Double = -100.0,
     ): RoomCalibrationResult {
         val zeros = List(curveHz.size) { 0.0 }
         return RoomCalibrationResult(
@@ -666,7 +713,37 @@ object RoomCalibrationEngine {
             confidence = RoomCalibrationConfidence.LOW_SNR_RETRY,
             residualRmsBeforeDb = 0.0,
             residualRmsAfterDb = 0.0,
+            syncCorrelation = syncCorrelation,
+            syncPeakToMedian = syncPeakToMedian,
+            noiseFloorDb = noiseFloorDb,
+            sweepLevelDb = sweepLevelDb,
         )
+    }
+
+    /**
+     * Splits the noise baseline into 50 ms sub-windows and takes the lower-quartile RMS so a
+     * brief screen-tap click or lingering BT fade-out pop cannot poison the room floor, while
+     * genuinely loud steady ambient noise still triggers `LOW_SNR_RETRY`.
+     */
+    private fun computeRobustNoiseRms(
+        samples: FloatArray,
+        start: Int,
+        end: Int,
+        sampleRate: Int,
+    ): Double {
+        if (end <= start) return 0.0
+        val winLen = (0.050 * sampleRate).roundToInt().coerceAtLeast(64)
+        val total = end - start
+        if (total < winLen * 2) return computeRms(samples, start, end)
+        val windows = mutableListOf<Double>()
+        var pos = start
+        while (pos + winLen <= end) {
+            windows += computeRms(samples, pos, pos + winLen)
+            pos += winLen
+        }
+        windows.sort()
+        val idx = (windows.size / 4).coerceIn(0, windows.lastIndex)
+        return windows[idx]
     }
 
     private fun buildLogCurveFrequencies(

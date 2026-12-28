@@ -36,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,11 +173,14 @@ class RoomCalibrationController(
             _state.value =
                 RoomCalibrationUiState(
                     phase = RoomCalibrationPhase.MEASURING_NOISE_FLOOR,
-                    progress = 0.05f,
+                    progress = 0.04f,
                     deviceKey = deviceKey,
                     deviceLabel = deviceLabel,
                     micSource = micSourceLabel,
                 )
+
+            // Let lingering Bluetooth A2DP pause tail (~600 ms on soundbars) and tap noise die out before sampling.
+            delay(if (shouldResumePlayback) 850L else 250L)
 
             val recordedResult =
                 withContext(Dispatchers.IO) {
@@ -239,10 +243,25 @@ class RoomCalibrationController(
             }
 
             try {
+                val us = java.util.Locale.US
                 Log.i(
                     TAG,
-                    "Completed key=$deviceKey src=${result.micSource} snr=${result.snrDb}dB " +
-                        "lag=${result.detectedLatencyMs}ms conf=${result.confidence} bands=${result.profile.bands.size}",
+                    String.format(
+                        us,
+                        "Completed key=%s src=%s snr=%.1fdB noise=%.1fdB sweep=%.1fdB lag=%.1fms corr=%.3f psr=%.1f clip=%s(%d) conf=%s bands=%d",
+                        deviceKey,
+                        result.micSource,
+                        result.snrDb,
+                        result.noiseFloorDb,
+                        result.sweepLevelDb,
+                        result.detectedLatencyMs,
+                        result.syncCorrelation,
+                        result.syncPeakToMedian,
+                        result.clipped,
+                        result.clippedSampleCount,
+                        result.confidence,
+                        result.profile.bands.size,
+                    ),
                 )
             } catch (_: Throwable) {
             }
