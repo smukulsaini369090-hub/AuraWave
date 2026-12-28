@@ -127,7 +127,6 @@ fun rememberAuraWaveSettingsRegistry(
                             Res.string.auraeq_profiles,
                             Res.string.equalizer_create_custom,
                             Res.string.import_profile,
-                            Res.string.eq_wizard,
                             Res.string.import_from_file,
                         )
                     }

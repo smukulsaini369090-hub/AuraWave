@@ -38,6 +38,7 @@ import com.aurawave.shared.audio.AutoEqParametricParser
 import com.aurawave.shared.audio.AutoEqParseResult
 import com.aurawave.shared.audio.DeviceCalibrationStore
 import com.aurawave.shared.audio.DeviceSubType
+import com.aurawave.shared.audio.SongAcousticProfile
 import com.aurawave.shared.audio.parseLosslessMirrorUrls
 import com.aurawave.shared.generated.resources.*
 import com.aurawave.shared.playback.automix.Automix
@@ -730,6 +731,17 @@ private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
         }
     val hasRoomActive = calibration.roomEqEnabled && calibration.roomEqProfile?.bands?.isNotEmpty() == true
     val hasAutoEqActive = calibration.autoEqEnabled && calibration.autoEqProfile?.bands?.isNotEmpty() == true
+    val songVoicingLabel =
+        stringResource(
+            when (autopilotState.songProfile) {
+                SongAcousticProfile.PODCAST_SPEECH -> Res.string.audio_voicing_podcast
+                SongAcousticProfile.LIVE_ACOUSTIC -> Res.string.audio_voicing_acoustic
+                SongAcousticProfile.BASS_HEAVY -> Res.string.audio_voicing_bass
+                SongAcousticProfile.LOSSLESS_MASTER -> Res.string.audio_voicing_lossless
+                SongAcousticProfile.STUDIO_BALANCED -> Res.string.audio_voicing_balanced
+            },
+        )
+    val fullStatusText = if (isPureDirect) statusText else "$statusText · $songVoicingLabel"
 
     // Rendered directly inside SharedSettingsScreen's connectedShape/settingsRowContainerColor() Surface
     // so Light, Dark, Dynamic Color, and Pure Black OLED stay 100% seamless with zero nested cutout.
@@ -746,7 +758,7 @@ private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = statusText,
+                text = fullStatusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

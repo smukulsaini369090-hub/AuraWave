@@ -183,6 +183,7 @@ import com.aurawave.shared.generated.resources.search
 import com.aurawave.shared.generated.resources.settings_filter_q_summary
 import com.aurawave.shared.generated.resources.wizard_multiple_variants
 import com.aurawave.shared.generated.resources.wizard_no_models
+import com.aurawave.shared.settings.Settings
 import com.aurawave.shared.ui.components.AlertDialog
 import com.aurawave.shared.ui.components.ContainedLoadingIndicator
 import com.aurawave.shared.ui.components.DropdownMenu
@@ -231,7 +232,7 @@ fun AuraEqScreen(
     isAudioProcessingAvailable: Boolean = true,
     initialAutoEqSearch: Boolean = false,
 ) {
-    var searchingAutoEq by remember { mutableStateOf(initialAutoEqSearch) }
+    var searchingAutoEq by remember { mutableStateOf(initialAutoEqSearch && Settings.shared.devtoolsUnlocked) }
     var importError by remember { mutableStateOf<StringResource?>(null) }
     val pickFile =
         rememberProfilePicker?.invoke { fileName, content ->
@@ -255,7 +256,7 @@ fun AuraEqScreen(
                     error = importError,
                     onImportFile = pickFile,
                     onSearchAutoEq =
-                        if (allowAutoEqSearch) {
+                        if (allowAutoEqSearch && Settings.shared.devtoolsUnlocked) {
                             { searchingAutoEq = true }
                         } else {
                             null

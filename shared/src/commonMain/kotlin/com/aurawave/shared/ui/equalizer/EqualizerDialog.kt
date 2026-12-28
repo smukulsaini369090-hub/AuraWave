@@ -71,6 +71,7 @@ import com.aurawave.shared.generated.resources.more_options
 import com.aurawave.shared.generated.resources.no_profiles
 import com.aurawave.shared.generated.resources.save
 import com.aurawave.shared.generated.resources.system_equalizer
+import com.aurawave.shared.settings.Settings
 import com.aurawave.shared.ui.components.AlertDialog
 import com.aurawave.shared.ui.components.BasicAlertDialog
 import com.aurawave.shared.ui.components.DropdownMenu
@@ -264,27 +265,37 @@ private fun EqualizerProfileDialog(
                             Text(stringResource(Res.string.system_equalizer))
                         }
                     }
-                    Box {
-                        Button(onClick = { importing = true }, shapes = ButtonDefaults.shapes()) {
-                            Text(stringResource(Res.string.import_profile))
-                        }
-                        DropdownMenu(expanded = importing, onDismissRequest = { importing = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(Res.string.eq_wizard)) },
-                                onClick = {
-                                    importing = false
-                                    changeProfile { onOpenAuraEq(true) }
-                                },
-                            )
-                            pickFile?.let { pick ->
+                    val showAutoEqWizard = Settings.shared.devtoolsUnlocked
+                    if (showAutoEqWizard) {
+                        Box {
+                            Button(onClick = { importing = true }, shapes = ButtonDefaults.shapes()) {
+                                Text(stringResource(Res.string.import_profile))
+                            }
+                            DropdownMenu(expanded = importing, onDismissRequest = { importing = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.import_from_file)) },
+                                    text = { Text(stringResource(Res.string.eq_wizard)) },
                                     onClick = {
                                         importing = false
-                                        changeProfile { pick() }
+                                        changeProfile { onOpenAuraEq(true) }
                                     },
                                 )
+                                pickFile?.let { pick ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.import_from_file)) },
+                                        onClick = {
+                                            importing = false
+                                            changeProfile { pick() }
+                                        },
+                                    )
+                                }
                             }
+                        }
+                    } else if (pickFile != null) {
+                        Button(
+                            onClick = { changeProfile { pickFile() } },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(Res.string.import_profile))
                         }
                     }
                 }

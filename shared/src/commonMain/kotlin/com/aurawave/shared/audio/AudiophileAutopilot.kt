@@ -90,13 +90,13 @@ private val PODCAST_KEYWORDS =
 
 private val LIVE_ACOUSTIC_KEYWORDS =
     Regex(
-        """\b(live|unplugged|acoustic|concert|session|symphony|orchestra|classical|piano|violin|cello|jazz|ghazal|qawwali|sufi|bhajan|devotional|kirtan|mantra|instrumental|strings|choir|opera)\b""",
+        """\b(live|unplugged|acoustic|concert|session|symphony|orchestra|classical|piano|violin|cello|jazz|ghazal|qawwali|sufi|bhajan|devotional|kirtan|mantra|aarti|shabad|stotra|instrumental|strings|choir|opera|lofi|lo[\s-]?fi|tabla|sitar|flute|ambient|meditation|chants|ballad|soft\s*rock|indie\s*folk)\b""",
         RegexOption.IGNORE_CASE,
     )
 
 private val BASS_HEAVY_KEYWORDS =
     Regex(
-        """\b(bass|phonk|edm|trap|dubstep|hip[\s-]?hop|rap|drill|techno|house|club|remix|dj|dnb|drum\s*(?:&|and)\s*bass|bhangra|party|dance|808|sub[\s-]?bass|hardstyle|workout|gym|rave|electronic)\b""",
+        """\b(bass|bass[\s-]?boosted|phonk|edm|trap|dubstep|dub|hip[\s-]?hop|rap|drill|boom\s*bap|techno|house|trance|club|remix|dj|dnb|drum\s*(?:&|and)\s*bass|bhangra|dhol|party|dance|808|sub[\s-]?bass|hardstyle|workout|gym|rave|electronic|synthwave|funk|afrobeat)\b""",
         RegexOption.IGNORE_CASE,
     )
 

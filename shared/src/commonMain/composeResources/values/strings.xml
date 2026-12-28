@@ -6373,6 +6373,11 @@
     <string name="audio_device_room_active">Room Tuning Active</string>
     <string name="audio_device_headphone_eq_active">Headphone EQ Active</string>
     <string name="audio_device_eq_error">Couldn\'t read that headphone EQ file.</string>
+    <string name="audio_voicing_podcast">Speech Clarity</string>
+    <string name="audio_voicing_acoustic">Vocal &amp; Acoustic</string>
+    <string name="audio_voicing_bass">Bass &amp; Rhythm</string>
+    <string name="audio_voicing_lossless">Studio Master</string>
+    <string name="audio_voicing_balanced">Studio Balanced</string>
     <string name="autopilot_title">Audiophile Autopilot</string>
     <string name="autopilot_summary">Automatically tune DSP, Pure Direct, and limiter protection for each song and output device (USB DAC, Bluetooth, Wired, Speaker)</string>
     <string name="autopilot_menu_auto">Auto (Song &amp; Device)</string>

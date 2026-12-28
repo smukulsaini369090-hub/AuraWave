@@ -25,6 +25,9 @@ import com.aurawave.shared.equalizer.AutoEqEntry
 import com.aurawave.shared.equalizer.AutoEqModel
 import com.aurawave.shared.equalizer.FilterType
 import com.aurawave.shared.equalizer.matchExactAutoEqEntry
+import com.aurawave.shared.model.ArtistTiny
+import com.aurawave.shared.model.SongItem
+import com.aurawave.shared.youtube.playback.PlaybackResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -207,6 +210,48 @@ class ZeroTouchAutopilotTest {
         assertEquals(CrystalIntensity.EXTREME, DeviceAudioMemoryStore.lookupCrystalIntensity(legacyJson, "BLUETOOTH:aavante bar 1800v2"))
         assertEquals(DeviceAudioChoice.AUTO, DeviceAudioMemoryStore.lookup(legacyJson, "BLUETOOTH:sony wh-1000xm5"))
         assertTrue(DeviceAudioMemoryStore.lookupEntry(legacyJson, "BLUETOOTH:sony wh-1000xm5")!!.autoEqEnabled)
+    }
+
+    @Test
+    fun classifySongSelectsSongSyncedVoicingProfilesAcrossGlobalAndIndianTracks() {
+        fun song(
+            title: String,
+            artist: String = "Artist",
+        ) = SongItem(
+            id = title,
+            title = title,
+            thumbnail = null,
+            artists = listOf(ArtistTiny(null, artist)),
+            album = null,
+        )
+
+        val opusResource =
+            PlaybackResource(
+                videoId = "id",
+                url = "https://example.invalid/audio",
+                headers = emptyMap(),
+                loudnessDb = null,
+                expiresAt = null,
+                mimeType = "audio/webm",
+                sampleRate = 48_000,
+            )
+        val flacResource =
+            opusResource.copy(
+                mimeType = "audio/flac",
+                codecs = "flac",
+                sampleRate = 96_000,
+                bitDepth = 24,
+            )
+
+        assertEquals(SongAcousticProfile.PODCAST_SPEECH, AudiophileAutopilot.classifySong(song("Morning News Podcast Ep 12"), opusResource))
+        assertEquals(SongAcousticProfile.LIVE_ACOUSTIC, AudiophileAutopilot.classifySong(song("90s Lo-Fi Flute Meditation"), opusResource))
+        assertEquals(SongAcousticProfile.LIVE_ACOUSTIC, AudiophileAutopilot.classifySong(song("Evening Aarti & Bhajan"), opusResource))
+        assertEquals(SongAcousticProfile.LIVE_ACOUSTIC, AudiophileAutopilot.classifySong(song("Sitar & Tabla Unplugged"), opusResource))
+        assertEquals(SongAcousticProfile.BASS_HEAVY, AudiophileAutopilot.classifySong(song("Dhol Bass Boosted Party Mix"), opusResource))
+        assertEquals(SongAcousticProfile.BASS_HEAVY, AudiophileAutopilot.classifySong(song("Synthwave Club Remix"), opusResource))
+        assertEquals(SongAcousticProfile.BASS_HEAVY, AudiophileAutopilot.classifySong(song("Afrobeat Boom Bap"), opusResource))
+        assertEquals(SongAcousticProfile.LOSSLESS_MASTER, AudiophileAutopilot.classifySong(song("Midnight Drive"), flacResource))
+        assertEquals(SongAcousticProfile.STUDIO_BALANCED, AudiophileAutopilot.classifySong(song("Midnight Drive"), opusResource))
     }
 
     private fun runCrystal(
