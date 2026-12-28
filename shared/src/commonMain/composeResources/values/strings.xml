@@ -6396,6 +6396,23 @@
     <string name="crystal_clarity_short">Crystal</string>
     <string name="crystal_clarity_on_cd">Turn off Crystal Clarity</string>
     <string name="crystal_clarity_off_cd">Turn on Crystal Clarity</string>
+    <string name="crystal_clarity_sheet_title">Crystal Clarity</string>
+    <string name="crystal_clarity_sheet_subtitle">Studio vocal focus &amp; true-peak loudness engine</string>
+    <string name="crystal_clarity_intensity_label">Intensity</string>
+    <string name="crystal_clarity_intensity_light">Light</string>
+    <string name="crystal_clarity_intensity_studio">Studio</string>
+    <string name="crystal_clarity_intensity_extreme">Extreme</string>
+    <string name="crystal_clarity_intensity_desc_light">Transparent polish with gentle vocal clarity and headroom lock.</string>
+    <string name="crystal_clarity_intensity_desc_studio">Balanced vocal-forward presence and clean loudness for every speaker.</string>
+    <string name="crystal_clarity_intensity_desc_extreme">Maximum vocal isolation and distortion-free loudness for noisy rooms and BT speakers.</string>
+    <string name="crystal_clarity_telemetry_title">Live DSP activity</string>
+    <string name="crystal_clarity_stat_vocal">Vocal lift</string>
+    <string name="crystal_clarity_stat_deess">De-ess / Harsh</string>
+    <string name="crystal_clarity_stat_limiter">Limiter GR</string>
+    <string name="crystal_clarity_stat_ceiling">Peak ceiling</string>
+    <string name="crystal_clarity_stat_rms">Input → Output</string>
+    <string name="crystal_clarity_stat_idle">Tap On to engage 32-bit float vocal mastering</string>
+    <string name="crystal_clarity_menu_item">Crystal Clarity controls…</string>
 
     <string name="about_aurawave_title">About AuraWave</string>
     <string name="about_developer_section">Creator</string>

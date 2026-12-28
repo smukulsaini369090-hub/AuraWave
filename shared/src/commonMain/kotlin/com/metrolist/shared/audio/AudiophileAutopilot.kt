@@ -67,6 +67,7 @@ data class AudiophileAutopilotState(
     val concertHallParams: ConcertHallParams = ConcertHallParams.DISABLED,
     val crystalClarityParams: CrystalClarityParams = CrystalClarityParams.DISABLED,
     val bs2bParams: Bs2bParams = Bs2bParams.DISABLED,
+    val crystalIntensity: CrystalIntensity = CrystalIntensity.STUDIO,
     val isCrystalManualOverride: Boolean = false,
     val isManualOverride: Boolean = false,
     val playbackSpeed: Float = 1f,
@@ -109,6 +110,7 @@ object AudiophileAutopilot {
         MutableStateFlow(
             AudiophileAutopilotState(
                 autopilotEnabled = runCatching { Settings.shared.audiophileAutopilotEnabled }.getOrDefault(true),
+                crystalIntensity = readCrystalIntensitySafe(),
             ),
         )
     val state: StateFlow<AudiophileAutopilotState> = _state.asStateFlow()
@@ -156,10 +158,18 @@ object AudiophileAutopilot {
             manualOverride = null
         }
         if (routeChanged) {
+            val memoryJson = runCatching { Settings.shared.deviceAudioMemoryJson }.getOrDefault("")
             val savedChoice =
                 runCatching {
-                    DeviceAudioMemoryStore.lookup(Settings.shared.deviceAudioMemoryJson, route.deviceKey)
+                    DeviceAudioMemoryStore.lookup(memoryJson, route.deviceKey)
                 }.getOrNull()
+            val savedIntensity =
+                runCatching {
+                    DeviceAudioMemoryStore.lookupCrystalIntensity(memoryJson, route.deviceKey)
+                }.getOrNull()
+            if (savedIntensity != null) {
+                setCrystalIntensityPrefSafe(savedIntensity)
+            }
             applyRestoredDeviceChoice(route.deviceKey, savedChoice)
         }
         publish(route = route)
@@ -220,13 +230,45 @@ object AudiophileAutopilot {
         }.onFailure { }
     }
 
+    private fun readCrystalIntensitySafe(): CrystalIntensity =
+        runCatching {
+            val raw = Settings.shared.crystalIntensity
+            CrystalIntensity.entries.firstOrNull { it.name == raw } ?: CrystalIntensity.STUDIO
+        }.getOrDefault(CrystalIntensity.STUDIO)
+
+    private fun setCrystalIntensityPrefSafe(intensity: CrystalIntensity) {
+        runCatching {
+            Settings.shared.crystalIntensity = intensity.name
+        }.onFailure { }
+    }
+
     private fun rememberDeviceChoiceSafe(
         deviceKey: String,
         choice: DeviceAudioChoice,
+        intensity: CrystalIntensity? = null,
     ) {
         runCatching {
             Settings.shared.deviceAudioMemoryJson =
-                DeviceAudioMemoryStore.upsert(Settings.shared.deviceAudioMemoryJson, deviceKey, choice)
+                DeviceAudioMemoryStore.upsert(
+                    Settings.shared.deviceAudioMemoryJson,
+                    deviceKey,
+                    choice,
+                    crystalIntensity = intensity,
+                )
+        }.onFailure { }
+    }
+
+    private fun rememberCrystalIntensitySafe(
+        deviceKey: String,
+        intensity: CrystalIntensity,
+    ) {
+        runCatching {
+            Settings.shared.deviceAudioMemoryJson =
+                DeviceAudioMemoryStore.upsertCrystalIntensity(
+                    Settings.shared.deviceAudioMemoryJson,
+                    deviceKey,
+                    intensity,
+                )
         }.onFailure { }
     }
 
@@ -289,6 +331,33 @@ object AudiophileAutopilot {
         rememberDeviceChoiceSafe(
             route.deviceKey,
             if (currentlyEnabled) DeviceAudioChoice.CRYSTAL_OFF else DeviceAudioChoice.CRYSTAL_ON,
+            intensity = readCrystalIntensitySafe(),
+        )
+        publish()
+    }
+
+    fun setCrystalIntensity(
+        intensity: CrystalIntensity,
+        enableIfDisabled: Boolean = false,
+    ) {
+        val route = _state.value.activeRoute
+        setCrystalIntensityPrefSafe(intensity)
+        rememberCrystalIntensitySafe(route.deviceKey, intensity)
+        if (enableIfDisabled && !effectiveCrystalClarityParams().enabled) {
+            setCrystalOverrideSafe(CRYSTAL_OVERRIDE_ON)
+            rememberDeviceChoiceSafe(route.deviceKey, DeviceAudioChoice.CRYSTAL_ON, intensity = intensity)
+        }
+        publish()
+    }
+
+    fun setCrystalClarityEnabled(enabled: Boolean) {
+        val route = _state.value.activeRoute
+        val nextOverride = if (enabled) CRYSTAL_OVERRIDE_ON else CRYSTAL_OVERRIDE_OFF
+        setCrystalOverrideSafe(nextOverride)
+        rememberDeviceChoiceSafe(
+            route.deviceKey,
+            if (enabled) DeviceAudioChoice.CRYSTAL_ON else DeviceAudioChoice.CRYSTAL_OFF,
+            intensity = readCrystalIntensitySafe(),
         )
         publish()
     }
@@ -321,6 +390,8 @@ object AudiophileAutopilot {
 
     fun effectiveCrystalClarityParams(): CrystalClarityParams = _state.value.crystalClarityParams
 
+    fun effectiveCrystalIntensity(): CrystalIntensity = _state.value.crystalIntensity
+
     fun effectiveBs2bParams(): Bs2bParams = _state.value.bs2bParams
 
     fun effectiveBitPerfectEligible(): Boolean = _state.value.isBitPerfectEligible
@@ -331,6 +402,7 @@ object AudiophileAutopilot {
         val override = manualOverride
         val customEqActive = Settings.shared.equalizerEnabled
         val crystalOverride = runCatching { Settings.shared.crystalClarityOverride }.getOrDefault(CRYSTAL_OVERRIDE_AUTO)
+        val intensity = readCrystalIntensitySafe()
 
         val (decision, isOverride, isCrystalManual) =
             when {
@@ -342,6 +414,7 @@ object AudiophileAutopilot {
                             songProfile = profile,
                             crystalOverride = CRYSTAL_OVERRIDE_ON,
                             isAutoMode = false,
+                            intensity = intensity,
                         )
                     Triple(
                         AutopilotDecision(
@@ -426,7 +499,7 @@ object AudiophileAutopilot {
                 }
 
                 else -> {
-                    Triple(computeDecision(route, profile, crystalOverride), false, false)
+                    Triple(computeDecision(route, profile, crystalOverride, intensity), false, false)
                 }
             }
 
@@ -468,6 +541,7 @@ object AudiophileAutopilot {
                 concertHallParams = sanitizedHall,
                 crystalClarityParams = sanitizedCrystal,
                 bs2bParams = sanitizedBs2b,
+                crystalIntensity = intensity,
                 isCrystalManualOverride = isCrystalManual,
                 isManualOverride = isOverride,
                 playbackSpeed = playbackSpeed,
@@ -513,6 +587,7 @@ object AudiophileAutopilot {
         route: ActiveAudioRoute,
         songProfile: SongAcousticProfile,
         crystalOverride: String = CRYSTAL_OVERRIDE_AUTO,
+        intensity: CrystalIntensity = CrystalIntensity.STUDIO,
     ): AutopilotDecision {
         val crystalParams =
             resolveCrystalClarityParams(
@@ -520,6 +595,7 @@ object AudiophileAutopilot {
                 songProfile = songProfile,
                 crystalOverride = crystalOverride,
                 isAutoMode = true,
+                intensity = intensity,
             )
         if (crystalParams.enabled) {
             return AutopilotDecision(
@@ -693,17 +769,20 @@ object AudiophileAutopilot {
     }
 
     /**
-     * Resolves sanitized Crystal Clarity DSP parameters:
+     * Resolves sanitized Crystal Clarity v2 DSP parameters:
      *  - Explicit `"ON"` engages on EVERY route.
      *  - Explicit `"OFF"` disables everywhere (until route changes).
      *  - `"AUTO"` in Auto mode gives top-most priority to `CAR_ANDROID_AUTO`, `HOME_AUDIO_ARC`,
      *    high-confidence `BT_CAR_HIGH_CONF`, and high-confidence `BT_SOUNDBAR_HIGH_CONF`.
+     *  - Bluetooth A2DP routes automatically lock true-peak ceiling to `-1.0 dBTP` to prevent
+     *    SBC/AAC encoder inter-sample clipping; wired/USB/speaker/HDMI ARC use `-0.3 dBTP`.
      */
     fun resolveCrystalClarityParams(
         route: ActiveAudioRoute,
         songProfile: SongAcousticProfile,
         crystalOverride: String,
         isAutoMode: Boolean,
+        intensity: CrystalIntensity = CrystalIntensity.STUDIO,
     ): CrystalClarityParams {
         val shouldEnable =
             when {
@@ -714,6 +793,80 @@ object AudiophileAutopilot {
             }
         if (!shouldEnable) return CrystalClarityParams.DISABLED
         val isPodcast = songProfile == SongAcousticProfile.PODCAST_SPEECH
+        val isMonoSpeaker = route.subType == DeviceSubType.SPEAKER_MONO
+        val isBluetooth = route.category == AudioRouteCategory.BLUETOOTH
+        val ceilingDbtp =
+            if (isBluetooth) {
+                CrystalClarityParams.BT_CEILING_DBTP
+            } else {
+                CrystalClarityParams.WIRED_CEILING_DBTP
+            }
+        val ceilingLin =
+            if (isBluetooth) {
+                CrystalClarityParams.BT_CEILING_LINEAR
+            } else {
+                CrystalClarityParams.MAX_CEILING_LINEAR
+            }
+
+        val mudScale =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 0.50f
+                CrystalIntensity.STUDIO -> 0.90f
+                CrystalIntensity.EXTREME -> 1.35f
+            }
+        val presScale =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 0.50f
+                CrystalIntensity.STUDIO -> 0.85f
+                CrystalIntensity.EXTREME -> 1.25f
+            }
+        val airScale =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 0.50f
+                CrystalIntensity.STUDIO -> 0.90f
+                CrystalIntensity.EXTREME -> 1.20f
+            }
+        val driveOffsetDb =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> -2.0f
+                CrystalIntensity.STUDIO -> -0.6f
+                CrystalIntensity.EXTREME -> 2.1f
+            }
+        val midVocalLiftDb =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 0.8f
+                CrystalIntensity.STUDIO -> 2.0f
+                CrystalIntensity.EXTREME -> 3.8f
+            }
+        val sideVocalDuckDb =
+            if (isMonoSpeaker) {
+                0f
+            } else {
+                when (intensity) {
+                    CrystalIntensity.LIGHT -> 0.0f
+                    CrystalIntensity.STUDIO -> -1.6f
+                    CrystalIntensity.EXTREME -> -4.0f
+                }
+            }
+        val upwardCompMaxDb =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 1.4f
+                CrystalIntensity.STUDIO -> 3.2f
+                CrystalIntensity.EXTREME -> 6.8f
+            }
+        val harshnessMaxCutDb =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 1.5f
+                CrystalIntensity.STUDIO -> 3.0f
+                CrystalIntensity.EXTREME -> 4.5f
+            }
+        val deEsserMaxCutDb =
+            when (intensity) {
+                CrystalIntensity.LIGHT -> 2.4f
+                CrystalIntensity.STUDIO -> 3.5f
+                CrystalIntensity.EXTREME -> 4.8f
+            }
+
         val raw =
             when (route.subType) {
                 DeviceSubType.CAR_ANDROID_AUTO,
@@ -721,18 +874,28 @@ object AudiophileAutopilot {
                 ->
                     CrystalClarityParams(
                         enabled = true,
+                        intensity = intensity,
                         subSonicCutHz = 40f,
                         mudCutHz = 210f,
-                        mudCutDb = -3.0f,
+                        mudCutDb = -3.0f * mudScale,
                         mudCutQ = 1.1f,
+                        vocalCoreLowHz = 220f,
+                        vocalCoreHighHz = 4500f,
+                        midVocalLiftDb = midVocalLiftDb,
+                        sideVocalDuckDb = sideVocalDuckDb,
+                        upwardCompMaxDb = upwardCompMaxDb,
+                        harshnessMaxCutDb = harshnessMaxCutDb,
                         midPresenceHz = 3200f,
-                        midPresenceDb = 3.6f,
+                        midPresenceDb = 3.6f * presScale,
                         midPresenceQ = 0.95f,
-                        sidePresenceDb = 1.0f,
+                        sidePresenceDb = 1.0f * presScale,
                         airShelfHz = 10500f,
-                        airShelfDb = 2.4f,
-                        deEsserMaxCutDb = 3.5f,
-                        makeupDriveDb = if (isPodcast) 1.8f else 3.0f,
+                        airShelfDb = 2.4f * airScale,
+                        deEsserMaxCutDb = deEsserMaxCutDb,
+                        makeupDriveDb = (if (isPodcast) 1.8f else 3.0f) + if (isPodcast) 0f else driveOffsetDb,
+                        lookaheadMs = CrystalClarityParams.DEFAULT_LOOKAHEAD_MS,
+                        truePeakCeilingDbtp = ceilingDbtp,
+                        ceilingLinear = ceilingLin,
                     )
 
                 DeviceSubType.HOME_AUDIO_ARC,
@@ -740,18 +903,28 @@ object AudiophileAutopilot {
                 ->
                     CrystalClarityParams(
                         enabled = true,
-                        subSonicCutHz = 32f,
+                        intensity = intensity,
+                        subSonicCutHz = 38f,
                         mudCutHz = 230f,
-                        mudCutDb = -2.2f,
+                        mudCutDb = -2.4f * mudScale,
                         mudCutQ = 1.1f,
+                        vocalCoreLowHz = 220f,
+                        vocalCoreHighHz = 4500f,
+                        midVocalLiftDb = midVocalLiftDb,
+                        sideVocalDuckDb = sideVocalDuckDb,
+                        upwardCompMaxDb = upwardCompMaxDb,
+                        harshnessMaxCutDb = harshnessMaxCutDb,
                         midPresenceHz = 3000f,
-                        midPresenceDb = 3.2f,
+                        midPresenceDb = 3.2f * presScale,
                         midPresenceQ = 0.95f,
-                        sidePresenceDb = 1.0f,
+                        sidePresenceDb = 1.0f * presScale,
                         airShelfHz = 10500f,
-                        airShelfDb = 2.6f,
-                        deEsserMaxCutDb = 3.5f,
-                        makeupDriveDb = if (isPodcast) 1.8f else 2.6f,
+                        airShelfDb = 2.6f * airScale,
+                        deEsserMaxCutDb = deEsserMaxCutDb,
+                        makeupDriveDb = (if (isPodcast) 1.8f else 2.8f) + if (isPodcast) 0f else driveOffsetDb,
+                        lookaheadMs = CrystalClarityParams.DEFAULT_LOOKAHEAD_MS,
+                        truePeakCeilingDbtp = ceilingDbtp,
+                        ceilingLinear = ceilingLin,
                     )
 
                 DeviceSubType.SPEAKER_STEREO,
@@ -759,18 +932,28 @@ object AudiophileAutopilot {
                 ->
                     CrystalClarityParams(
                         enabled = true,
-                        subSonicCutHz = 42f,
+                        intensity = intensity,
+                        subSonicCutHz = 70f,
                         mudCutHz = 225f,
-                        mudCutDb = -2.6f,
+                        mudCutDb = -2.8f * mudScale,
                         mudCutQ = 1.1f,
+                        vocalCoreLowHz = 220f,
+                        vocalCoreHighHz = 4500f,
+                        midVocalLiftDb = midVocalLiftDb,
+                        sideVocalDuckDb = sideVocalDuckDb,
+                        upwardCompMaxDb = upwardCompMaxDb,
+                        harshnessMaxCutDb = harshnessMaxCutDb,
                         midPresenceHz = 3100f,
-                        midPresenceDb = 3.4f,
+                        midPresenceDb = 3.4f * presScale,
                         midPresenceQ = 0.95f,
-                        sidePresenceDb = if (route.subType == DeviceSubType.SPEAKER_MONO) 0f else 0.8f,
+                        sidePresenceDb = if (isMonoSpeaker) 0f else 0.8f * presScale,
                         airShelfHz = 10500f,
-                        airShelfDb = 2.2f,
-                        deEsserMaxCutDb = 3.5f,
-                        makeupDriveDb = if (isPodcast) 1.8f else 2.6f,
+                        airShelfDb = 2.2f * airScale,
+                        deEsserMaxCutDb = deEsserMaxCutDb,
+                        makeupDriveDb = (if (isPodcast) 1.8f else 2.8f) + if (isPodcast) 0f else driveOffsetDb,
+                        lookaheadMs = CrystalClarityParams.DEFAULT_LOOKAHEAD_MS,
+                        truePeakCeilingDbtp = ceilingDbtp,
+                        ceilingLinear = ceilingLin,
                         speakerExcursionGuard = true,
                     )
 
@@ -781,18 +964,28 @@ object AudiophileAutopilot {
                 ->
                     CrystalClarityParams(
                         enabled = true,
-                        subSonicCutHz = 34f,
+                        intensity = intensity,
+                        subSonicCutHz = 35f,
                         mudCutHz = 220f,
-                        mudCutDb = -2.0f,
+                        mudCutDb = -2.2f * mudScale,
                         mudCutQ = 1.1f,
+                        vocalCoreLowHz = 220f,
+                        vocalCoreHighHz = 4500f,
+                        midVocalLiftDb = midVocalLiftDb,
+                        sideVocalDuckDb = sideVocalDuckDb,
+                        upwardCompMaxDb = upwardCompMaxDb,
+                        harshnessMaxCutDb = harshnessMaxCutDb,
                         midPresenceHz = 3100f,
-                        midPresenceDb = 2.8f,
+                        midPresenceDb = 2.8f * presScale,
                         midPresenceQ = 0.95f,
-                        sidePresenceDb = 1.0f,
+                        sidePresenceDb = 1.0f * presScale,
                         airShelfHz = 11000f,
-                        airShelfDb = 2.2f,
-                        deEsserMaxCutDb = 3.5f,
-                        makeupDriveDb = if (isPodcast) 1.8f else 2.0f,
+                        airShelfDb = 2.2f * airScale,
+                        deEsserMaxCutDb = deEsserMaxCutDb,
+                        makeupDriveDb = (if (isPodcast) 1.8f else 2.4f) + if (isPodcast) 0f else driveOffsetDb,
+                        lookaheadMs = CrystalClarityParams.DEFAULT_LOOKAHEAD_MS,
+                        truePeakCeilingDbtp = ceilingDbtp,
+                        ceilingLinear = ceilingLin,
                     )
             }
         return raw.sanitized()

@@ -61,6 +61,7 @@ import com.metrolist.shared.constants.LosslessRegistryCacheJsonKey
 import com.metrolist.shared.constants.LosslessRegistrySyncedAtMsKey
 import com.metrolist.shared.constants.PureDirectModeKey
 import com.metrolist.shared.constants.CrystalClarityOverrideKey
+import com.metrolist.shared.constants.CrystalIntensityKey
 import com.metrolist.shared.constants.DeviceAudioMemoryJsonKey
 import com.metrolist.shared.constants.StudioDspEnabledKey
 import com.metrolist.shared.constants.StudioDspPresetKey
@@ -558,6 +559,7 @@ class Settings(
     var studioDspEnabled by preference(StudioDspEnabledKey, false)
     var studioDspPreset by preference(StudioDspPresetKey, StudioDspPreset.REFERENCE_FLAT)
     var crystalClarityOverride by preference(CrystalClarityOverrideKey, "AUTO")
+    var crystalIntensity by preference(CrystalIntensityKey, "STUDIO")
     var deviceAudioMemoryJson by preference(DeviceAudioMemoryJsonKey, "")
     var audioNormalization by preference(false)
     var loudnessLevel by preference(LoudnessLevelKey, LoudnessLevel.BALANCED)
@@ -1701,6 +1703,7 @@ class Settings(
                     CarLightsDeviceNameKey,
                     AudioOffloadFailedBuildKey,
                     CrystalClarityOverrideKey,
+                    CrystalIntensityKey,
                     DeviceAudioMemoryJsonKey,
                     UltraAutopilotConfiguredKey,
                     LosslessIsrcCacheJsonKey,

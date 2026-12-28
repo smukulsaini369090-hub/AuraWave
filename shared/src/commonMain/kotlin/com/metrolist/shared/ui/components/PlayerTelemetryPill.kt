@@ -6,19 +6,29 @@
 package com.metrolist.shared.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -39,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrolist.shared.audio.AudioRouteCategory
 import com.metrolist.shared.audio.AudiophileAutopilot
+import com.metrolist.shared.audio.CrystalClarityTelemetryStore
+import com.metrolist.shared.audio.CrystalIntensity
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.audio_telemetry_codec_bitrate
 import com.metrolist.shared.generated.resources.audio_telemetry_codec_only
@@ -58,9 +70,26 @@ import com.metrolist.shared.generated.resources.autopilot_route_usb_bp
 import com.metrolist.shared.generated.resources.autopilot_route_wired
 import com.metrolist.shared.generated.resources.autopilot_short_prefix
 import com.metrolist.shared.generated.resources.autopilot_tune_eq
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_desc_extreme
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_desc_light
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_desc_studio
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_extreme
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_label
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_light
+import com.metrolist.shared.generated.resources.crystal_clarity_intensity_studio
+import com.metrolist.shared.generated.resources.crystal_clarity_menu_item
 import com.metrolist.shared.generated.resources.crystal_clarity_off_cd
 import com.metrolist.shared.generated.resources.crystal_clarity_on_cd
+import com.metrolist.shared.generated.resources.crystal_clarity_sheet_subtitle
+import com.metrolist.shared.generated.resources.crystal_clarity_sheet_title
 import com.metrolist.shared.generated.resources.crystal_clarity_short
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_ceiling
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_deess
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_idle
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_limiter
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_rms
+import com.metrolist.shared.generated.resources.crystal_clarity_stat_vocal
+import com.metrolist.shared.generated.resources.crystal_clarity_telemetry_title
 import com.metrolist.shared.generated.resources.pure_direct_short
 import com.metrolist.shared.generated.resources.studio_dsp_preset_bass
 import com.metrolist.shared.generated.resources.studio_dsp_preset_custom
@@ -80,6 +109,8 @@ import com.metrolist.shared.ui.equalizer.MetroEqDialog
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Displays live stream telemetry (codec, bit depth/sample rate, itag, bitrate) alongside a
@@ -102,6 +133,7 @@ fun PlayerAudioTelemetryRow(
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showMetroEqDialog by remember { mutableStateOf(false) }
+    var showCrystalSheet by remember { mutableStateOf(false) }
 
     val usbBitPerfect =
         autopilotState.activeRoute.category == AudioRouteCategory.USB_DAC &&
@@ -349,6 +381,20 @@ fun PlayerAudioTelemetryRow(
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.crystal_clarity_menu_item)) },
+                        leadingIcon = {
+                            Icon(
+                                if (crystalClarityActive) MetrolistIcons.Filled.Star else MetrolistIcons.Outlined.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            showCrystalSheet = true
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(Res.string.autopilot_tune_eq)) },
                         leadingIcon = {
                             Icon(MetrolistIcons.Outlined.Equalizer, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -384,10 +430,16 @@ fun PlayerAudioTelemetryRow(
                 modifier =
                     Modifier
                         .semantics { contentDescription = crystalCd }
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            AudiophileAutopilot.toggleCrystalClarity()
-                        },
+                        .combinedClickable(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                AudiophileAutopilot.toggleCrystalClarity()
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showCrystalSheet = true
+                            },
+                        ),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = crystalHPad, vertical = 3.dp),
@@ -419,9 +471,178 @@ fun PlayerAudioTelemetryRow(
         }
     }
 
+    if (showCrystalSheet) {
+        CrystalClarityControlSheet(
+            enabled = crystalClarityActive,
+            intensity = autopilotState.crystalIntensity,
+            routeCeilingDbtp = autopilotState.crystalClarityParams.truePeakCeilingDbtp,
+            onToggle = { next -> AudiophileAutopilot.setCrystalClarityEnabled(next) },
+            onSelectIntensity = { next -> AudiophileAutopilot.setCrystalIntensity(next, enableIfDisabled = true) },
+            onDismiss = { showCrystalSheet = false },
+        )
+    }
+
     if (showMetroEqDialog) {
         MetroEqDialog(onDismiss = { showMetroEqDialog = false })
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CrystalClarityControlSheet(
+    enabled: Boolean,
+    intensity: CrystalIntensity,
+    routeCeilingDbtp: Float,
+    onToggle: (Boolean) -> Unit,
+    onSelectIntensity: (CrystalIntensity) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val telemetry by CrystalClarityTelemetryStore.telemetry.collectAsState()
+    val sheetState = rememberModalSheetState()
+    val intensityOptions = CrystalIntensity.entries
+    val selectedDescription =
+        when (intensity) {
+            CrystalIntensity.LIGHT -> stringResource(Res.string.crystal_clarity_intensity_desc_light)
+            CrystalIntensity.STUDIO -> stringResource(Res.string.crystal_clarity_intensity_desc_studio)
+            CrystalIntensity.EXTREME -> stringResource(Res.string.crystal_clarity_intensity_desc_extreme)
+        }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(Res.string.crystal_clarity_sheet_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(Res.string.crystal_clarity_sheet_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = onToggle)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(Res.string.crystal_clarity_intensity_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    intensityOptions.forEachIndexed { index, option ->
+                        val label =
+                            when (option) {
+                                CrystalIntensity.LIGHT -> stringResource(Res.string.crystal_clarity_intensity_light)
+                                CrystalIntensity.STUDIO -> stringResource(Res.string.crystal_clarity_intensity_studio)
+                                CrystalIntensity.EXTREME -> stringResource(Res.string.crystal_clarity_intensity_extreme)
+                            }
+                        SegmentedButton(
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = intensityOptions.size),
+                            selected = intensity == option,
+                            onClick = { onSelectIntensity(option) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                Text(
+                    text = selectedDescription,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.crystal_clarity_telemetry_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!enabled) {
+                        Text(
+                            text = stringResource(Res.string.crystal_clarity_stat_idle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        TelemetryStatRow(
+                            label = stringResource(Res.string.crystal_clarity_stat_vocal),
+                            value = "+${formatOneDecUi(telemetry.vocalLiftDb)} dB",
+                        )
+                        TelemetryStatRow(
+                            label = stringResource(Res.string.crystal_clarity_stat_deess),
+                            value = "-${formatOneDecUi(telemetry.dynamicDeEssDb)} / -${formatOneDecUi(telemetry.harshnessCutDb)} dB",
+                        )
+                        TelemetryStatRow(
+                            label = stringResource(Res.string.crystal_clarity_stat_limiter),
+                            value = "-${formatOneDecUi(telemetry.limiterGainReductionDb)} dB",
+                        )
+                        TelemetryStatRow(
+                            label = stringResource(Res.string.crystal_clarity_stat_ceiling),
+                            value = "${formatOneDecUi(if (telemetry.enabled) telemetry.peakCeilingDbtp else routeCeilingDbtp)} dBTP",
+                        )
+                        TelemetryStatRow(
+                            label = stringResource(Res.string.crystal_clarity_stat_rms),
+                            value = "${formatOneDecUi(telemetry.inputRmsDbfs)} → ${formatOneDecUi(telemetry.outputRmsDbfs)} dBFS",
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStatRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+private fun formatOneDecUi(value: Float): String {
+    val tenths = (value * 10f).roundToInt()
+    val sign = if (tenths < 0) "-" else ""
+    val absT = abs(tenths)
+    return "$sign${absT / 10}.${absT % 10}"
 }
 
 @Composable

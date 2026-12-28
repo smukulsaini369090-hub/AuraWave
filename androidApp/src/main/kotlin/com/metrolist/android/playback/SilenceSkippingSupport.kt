@@ -76,6 +76,7 @@ internal class SilenceSkippingSupport(
             !mixing &&
                 !AudiophileAutopilot.effectivePureDirect() &&
                 !AudiophileAutopilot.effectiveConcertHallParams().enabled &&
+                !AudiophileAutopilot.effectiveCrystalClarityParams().enabled &&
                 Settings.shared.skipSilence
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -241,7 +242,7 @@ internal class SilenceSkippingSupport(
                 combine(
                     snapshotFlow { Settings.shared.skipSilence to Settings.shared.skipSilenceInstant },
                     AudiophileAutopilot.state
-                        .map { it.decision.pureDirect || it.concertHallParams.enabled }
+                        .map { it.decision.pureDirect || it.concertHallParams.enabled || it.crystalClarityParams.enabled }
                         .distinctUntilChanged(),
                     playing,
                 ) { (skipEnabled, instant), bypassSilence, isPlaying ->
@@ -283,7 +284,11 @@ internal fun pitchSafeAudioSink(
     val sink =
         DefaultAudioSink
             .Builder(context)
-            .setEnableFloatOutput(true)
+            // Media3 1.12 skips audioProcessorChain whenever enableFloatOutput is true on PCM_FLOAT/24-bit
+            // decoders (including Libopus OPUS and Hi-Res FLAC). Keeping this false guarantees all DSP stages
+            // (Equalizer, Normalization, ConcertHall, CrystalClarity, BS2B) run across 100% of codecs with
+            // full internal 32-bit float precision and TPDF dither.
+            .setEnableFloatOutput(false)
             .setEnableAudioOutputPlaybackParameters(hardwarePlaybackParameters)
             .setAudioOutputProvider(outputProvider())
             .setAudioProcessorChain(processors)

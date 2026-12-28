@@ -37,6 +37,7 @@ enum class DeviceAudioChoice {
 data class DeviceAudioMemoryEntry(
     val key: String,
     val choice: String,
+    val crystalIntensity: String? = null,
 )
 
 private val HEADPHONE_REGEX =
@@ -164,16 +165,58 @@ object DeviceAudioMemoryStore {
         return DeviceAudioChoice.entries.firstOrNull { it.name == match.choice }
     }
 
+    fun lookupCrystalIntensity(
+        rawJson: String,
+        deviceKey: String,
+    ): CrystalIntensity? {
+        if (deviceKey.isBlank()) return null
+        val raw = decode(rawJson).lastOrNull { it.key == deviceKey }?.crystalIntensity ?: return null
+        return CrystalIntensity.entries.firstOrNull { it.name == raw }
+    }
+
     fun upsert(
         rawJson: String,
         deviceKey: String,
         choice: DeviceAudioChoice,
+        crystalIntensity: CrystalIntensity? = null,
         maxEntries: Int = MAX_DEVICE_MEMORY_ENTRIES,
     ): String {
         if (deviceKey.isBlank()) return rawJson
         val limit = maxEntries.coerceAtLeast(1)
-        val filtered = decode(rawJson).filterNot { it.key == deviceKey }.toMutableList()
-        filtered.add(DeviceAudioMemoryEntry(key = deviceKey, choice = choice.name))
+        val decoded = decode(rawJson)
+        val existingIntensity = decoded.lastOrNull { it.key == deviceKey }?.crystalIntensity
+        val filtered = decoded.filterNot { it.key == deviceKey }.toMutableList()
+        filtered.add(
+            DeviceAudioMemoryEntry(
+                key = deviceKey,
+                choice = choice.name,
+                crystalIntensity = (crystalIntensity?.name ?: existingIntensity),
+            ),
+        )
+        val trimmed = if (filtered.size > limit) filtered.takeLast(limit) else filtered
+        return encode(trimmed)
+    }
+
+    fun upsertCrystalIntensity(
+        rawJson: String,
+        deviceKey: String,
+        intensity: CrystalIntensity,
+        maxEntries: Int = MAX_DEVICE_MEMORY_ENTRIES,
+    ): String {
+        if (deviceKey.isBlank()) return rawJson
+        val limit = maxEntries.coerceAtLeast(1)
+        val decoded = decode(rawJson)
+        val existingChoice =
+            decoded.lastOrNull { it.key == deviceKey }?.choice
+                ?: DeviceAudioChoice.AUTO.name
+        val filtered = decoded.filterNot { it.key == deviceKey }.toMutableList()
+        filtered.add(
+            DeviceAudioMemoryEntry(
+                key = deviceKey,
+                choice = existingChoice,
+                crystalIntensity = intensity.name,
+            ),
+        )
         val trimmed = if (filtered.size > limit) filtered.takeLast(limit) else filtered
         return encode(trimmed)
     }

@@ -38,11 +38,13 @@ internal class NormalizationAudioProcessor(
     @Synchronized
     fun refreshGain() {
         val pureDirect = AudiophileAutopilot.effectivePureDirect()
-        val rawGain = if (pureDirect) 1f else gain(resource)
+        // Crystal Clarity owns dynamic loudness maximization; avoid double-compression before it during normal playback.
+        val bypassForCrystal = AudiophileAutopilot.effectiveCrystalClarityParams().enabled && !applyAtSplice
+        val rawGain = if (pureDirect || bypassForCrystal) 1f else gain(resource)
         normalizationGain = rawGain
         streamGain =
             when {
-                pureDirect -> 1f
+                pureDirect || bypassForCrystal -> 1f
                 streamResource == null || streamResource === resource -> rawGain
                 else -> gain(streamResource)
             }
