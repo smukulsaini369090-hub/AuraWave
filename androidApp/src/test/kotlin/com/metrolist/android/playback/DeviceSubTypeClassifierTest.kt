@@ -75,11 +75,31 @@ class DeviceSubTypeClassifierTest {
             DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
             classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "Harman Kardon Aura Studio"),
         )
+        assertEquals(
+            DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+            classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "Aavante Bar 1800v2"),
+        )
+        assertEquals(
+            DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+            classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "boAt Aavante Bar 3150D"),
+        )
+        assertEquals(
+            DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+            classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "Zebronics Juke Bar 9500WS"),
+        )
+        assertEquals(
+            DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+            classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "GOVO GoSurround 900"),
+        )
+        assertEquals(
+            DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+            classifyDeviceSubType(AudioRouteCategory.BLUETOOTH, "Mivi Fort S100"),
+        )
     }
 
     @Test
     fun ambiguousOrGenericBluetoothFallsBackSafelyToBtGeneric() {
-        for (name in listOf("Bluetooth", "BT", "BT-5.3", "", "BT-Speaker-X1", "Harman Test", "Bose X", "MY-AUDIO-99")) {
+        for (name in listOf("Bluetooth", "BT", "BT-5.3", "", "BT-Speaker-X1", "Harman Test", "Bose X", "boAt Stone", "MY-AUDIO-99")) {
             assertEquals(
                 "Expected BT_GENERIC for '$name'",
                 DeviceSubType.BT_GENERIC,

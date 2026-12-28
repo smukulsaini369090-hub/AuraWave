@@ -53,7 +53,7 @@ private val BT_CAR_REGEX =
 
 private val BT_SOUNDBAR_REGEX =
     Regex(
-        """(\b(soundbar|sound\s+bar|bose\s+soundbar|bose\s+smart|jbl\s+bar|lg\s+sn\w*|lg\s+sp\w*|lg\s+s\d\w*|hw-[qsb]\w*|sonos|ht-[sa]\w*|harman\s+kardon\s+soundsticks|harman\s+kardon\s+aura|marshall|partybox|boombox|home\s+theater|avr|bar\s+1000)\b|\bsony\s+ht-|\bbar\s+[59]\.)""",
+        """(\b(soundbar|sound\s+bar|aavante\w*|avante\w*|juke\s*bar|gosurround|mivi\s+fort|cinema\s+sb\w*|bose\s+soundbar|bose\s+smart|jbl\s+bar|lg\s+sn\w*|lg\s+sp\w*|lg\s+s\d\w*|hw-[qsb]\w*|sonos|ht-[sa]\w*|harman\s+kardon\s+soundsticks|harman\s+kardon\s+aura|marshall|partybox|boombox|home\s+theater|avr|bar\s+1000)\b|\bsony\s+ht-|\bbar\s+[59]\.)""",
         RegexOption.IGNORE_CASE,
     )
 
