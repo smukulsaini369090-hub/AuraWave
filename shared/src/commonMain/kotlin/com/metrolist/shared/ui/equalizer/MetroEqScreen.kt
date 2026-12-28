@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -80,6 +82,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import com.metrolist.shared.audio.ActiveDeviceCalibration
+import com.metrolist.shared.audio.AudiophileAutopilot
+import com.metrolist.shared.audio.AutoEqParametricParser
+import com.metrolist.shared.audio.AutoEqParseError
+import com.metrolist.shared.audio.AutoEqParseResult
+import com.metrolist.shared.audio.DeviceCalibrationStore
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
 import com.metrolist.shared.equalizer.AutoEqCatalog
 import com.metrolist.shared.equalizer.AutoEqEntry
@@ -105,7 +113,29 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add
 import com.metrolist.shared.generated.resources.adjust_audio_equalizer
 import com.metrolist.shared.generated.resources.audio_boost
+import com.metrolist.shared.generated.resources.autoeq_active_summary
+import com.metrolist.shared.generated.resources.autoeq_apply
+import com.metrolist.shared.generated.resources.autoeq_auto_preamp_note
+import com.metrolist.shared.generated.resources.autoeq_clear
+import com.metrolist.shared.generated.resources.autoeq_error_empty
+import com.metrolist.shared.generated.resources.autoeq_error_invalid_number
+import com.metrolist.shared.generated.resources.autoeq_error_no_filters
+import com.metrolist.shared.generated.resources.autoeq_error_too_large
+import com.metrolist.shared.generated.resources.autoeq_import_txt
+import com.metrolist.shared.generated.resources.autoeq_paste_dialog_title
+import com.metrolist.shared.generated.resources.autoeq_paste_placeholder
+import com.metrolist.shared.generated.resources.autoeq_paste_txt
+import com.metrolist.shared.generated.resources.autoeq_skipped_note
+import com.metrolist.shared.generated.resources.autoeq_trimmed_note
 import com.metrolist.shared.generated.resources.back
+import com.metrolist.shared.generated.resources.device_precision_default_device
+import com.metrolist.shared.generated.resources.device_precision_title
+import com.metrolist.shared.generated.resources.room_cal_bypass
+import com.metrolist.shared.generated.resources.room_cal_calibrate_cta
+import com.metrolist.shared.generated.resources.room_cal_on
+import com.metrolist.shared.generated.resources.room_cal_row_subtitle
+import com.metrolist.shared.generated.resources.room_cal_saved_summary
+import com.metrolist.shared.generated.resources.room_cal_title
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.delete
@@ -510,6 +540,7 @@ private fun ProfilesPage(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
+        DevicePrecisionCard()
     }
     PopupVisibility(visible = namingProfile) {
         AlertDialog(
@@ -1330,6 +1361,291 @@ private fun AutoEqError(onRetry: () -> Unit) {
         )
         FilledTonalButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.retry)) }
     }
+}
+
+@Composable
+private fun DevicePrecisionCard() {
+    val calibration by DeviceCalibrationStore.state.collectAsState()
+    val pickerHost = LocalAutoEqProfilePicker.current
+    val calibrationHost = LocalRoomCalibrationHost.current
+    var showPasteDialog by remember { mutableStateOf(false) }
+    var showRoomSheet by remember { mutableStateOf(false) }
+    var feedbackError by remember { mutableStateOf<StringResource?>(null) }
+    var lastAutoPreamp by remember { mutableStateOf(false) }
+    var lastTrimmed by remember { mutableIntStateOf(0) }
+    var lastSkipped by remember { mutableIntStateOf(0) }
+
+    fun applyAutoEqText(
+        fileName: String,
+        content: String,
+    ) {
+        when (val result = AutoEqParametricParser.parse(content, profileName = fileName)) {
+            is AutoEqParseResult.Success -> {
+                AudiophileAutopilot.setDeviceAutoEq(result.profile, enabled = true)
+                feedbackError = null
+                lastAutoPreamp = result.autoPreampApplied
+                lastTrimmed = result.trimmedBands
+                lastSkipped = result.skippedLines
+            }
+
+            is AutoEqParseResult.Failure -> {
+                lastAutoPreamp = false
+                lastTrimmed = 0
+                lastSkipped = 0
+                feedbackError =
+                    when (result.reason) {
+                        AutoEqParseError.EMPTY_INPUT -> Res.string.autoeq_error_empty
+                        AutoEqParseError.FILE_TOO_LARGE -> Res.string.autoeq_error_too_large
+                        AutoEqParseError.INVALID_NUMBER -> Res.string.autoeq_error_invalid_number
+                        AutoEqParseError.NO_VALID_FILTERS -> Res.string.autoeq_error_no_filters
+                    }
+            }
+        }
+    }
+
+    val launchAutoEqPicker =
+        pickerHost?.rememberLauncher { fileName, content ->
+            applyAutoEqText(fileName, content)
+        }
+
+    val deviceLabel = calibration.deviceLabel.ifBlank { stringResource(Res.string.device_precision_default_device) }
+    val autoProfile = calibration.autoEqProfile
+    val roomProfile = calibration.roomEqProfile
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(Res.string.device_precision_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = deviceLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (launchAutoEqPicker != null) {
+                    FilledTonalButton(
+                        onClick = launchAutoEqPicker,
+                        modifier = Modifier.weight(1f),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.autoeq_import_txt),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showPasteDialog = true },
+                    modifier = if (launchAutoEqPicker != null) Modifier else Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.autoeq_paste_txt),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (autoProfile != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = autoProfile.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text =
+                                        stringResource(
+                                            Res.string.autoeq_active_summary,
+                                            autoProfile.bands.size,
+                                            formatEqSignedOneDecimal(autoProfile.preampDb),
+                                        ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            ExpressiveSwitch(
+                                checked = calibration.autoEqEnabled,
+                                onCheckedChange = { AudiophileAutopilot.setDeviceAutoEqEnabled(it) },
+                            )
+                        }
+                        if (lastAutoPreamp) {
+                            Text(
+                                text = stringResource(Res.string.autoeq_auto_preamp_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (lastTrimmed > 0) {
+                            Text(
+                                text = stringResource(Res.string.autoeq_trimmed_note, lastTrimmed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (lastSkipped > 0) {
+                            Text(
+                                text = stringResource(Res.string.autoeq_skipped_note, lastSkipped),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                AudiophileAutopilot.setDeviceAutoEq(null, enabled = false)
+                                lastAutoPreamp = false
+                                lastTrimmed = 0
+                                lastSkipped = 0
+                                feedbackError = null
+                            },
+                            modifier = Modifier.align(Alignment.End),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(Res.string.autoeq_clear))
+                        }
+                    }
+                }
+            }
+
+            feedbackError?.let { res ->
+                Text(
+                    text = stringResource(res),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            if (calibrationHost != null) {
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(Res.string.room_cal_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text =
+                                if (roomProfile != null && roomProfile.bands.isNotEmpty()) {
+                                    stringResource(
+                                        Res.string.room_cal_saved_summary,
+                                        roomProfile.bands.size,
+                                        formatEqSignedOneDecimal(roomProfile.preampDb),
+                                    ) + " · " +
+                                        stringResource(
+                                            if (calibration.roomEqEnabled) Res.string.room_cal_on else Res.string.room_cal_bypass,
+                                        )
+                                } else {
+                                    stringResource(Res.string.room_cal_row_subtitle)
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (roomProfile != null && roomProfile.bands.isNotEmpty()) {
+                        ExpressiveSwitch(
+                            checked = calibration.roomEqEnabled,
+                            onCheckedChange = { AudiophileAutopilot.setDeviceRoomEqEnabled(it) },
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showRoomSheet = true },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(Res.string.room_cal_calibrate_cta))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPasteDialog) {
+        val pasteState = remember { TextFieldState("") }
+        AlertDialog(
+            onDismissRequest = { showPasteDialog = false },
+            title = { Text(stringResource(Res.string.autoeq_paste_dialog_title)) },
+            text = {
+                OutlinedTextField(
+                    state = pasteState,
+                    placeholder = { Text(stringResource(Res.string.autoeq_paste_placeholder)) },
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 8),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        applyAutoEqText("AutoEQ Paste", pasteState.text.toString())
+                        showPasteDialog = false
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.autoeq_apply))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showPasteDialog = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(Res.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showRoomSheet) {
+        RoomCalibrationSheet(
+            calibration = calibration,
+            onDismiss = { showRoomSheet = false },
+        )
+    }
+}
+
+private fun formatEqSignedOneDecimal(value: Double): String {
+    val scaled = (value * 10.0).roundToInt()
+    val sign = if (scaled > 0) "+" else if (scaled < 0) "-" else ""
+    val a = abs(scaled)
+    return "$sign${a / 10}.${a % 10}"
 }
 
 @Composable

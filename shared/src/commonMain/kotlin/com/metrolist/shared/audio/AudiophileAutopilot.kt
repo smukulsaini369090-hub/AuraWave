@@ -171,6 +171,10 @@ object AudiophileAutopilot {
                 setCrystalIntensityPrefSafe(savedIntensity)
             }
             applyRestoredDeviceChoice(route.deviceKey, savedChoice)
+            DeviceCalibrationStore.syncForDevice(route.deviceKey, route.label, memoryJson)
+        } else {
+            val memoryJson = runCatching { Settings.shared.deviceAudioMemoryJson }.getOrDefault("")
+            DeviceCalibrationStore.syncForDevice(route.deviceKey, route.label, memoryJson)
         }
         publish(route = route)
     }
@@ -270,6 +274,63 @@ object AudiophileAutopilot {
                     intensity,
                 )
         }.onFailure { }
+    }
+
+    fun setDeviceAutoEq(
+        profile: SavedDeviceEqProfile?,
+        enabled: Boolean = true,
+    ) {
+        val route = _state.value.activeRoute
+        val updated =
+            runCatching {
+                val nextJson =
+                    DeviceAudioMemoryStore.upsertAutoEq(
+                        Settings.shared.deviceAudioMemoryJson,
+                        route.deviceKey,
+                        profile,
+                        enabled,
+                    )
+                Settings.shared.deviceAudioMemoryJson = nextJson
+                nextJson
+            }.getOrDefault("")
+        DeviceCalibrationStore.syncForDevice(route.deviceKey, route.label, updated)
+    }
+
+    fun setDeviceAutoEqEnabled(enabled: Boolean) {
+        val route = _state.value.activeRoute
+        val existing = DeviceCalibrationStore.state.value.autoEqProfile ?: return
+        setDeviceAutoEq(existing, enabled)
+    }
+
+    fun setDeviceRoomEq(
+        profile: SavedDeviceEqProfile?,
+        enabled: Boolean = true,
+        targetDeviceKey: String? = null,
+        targetDeviceLabel: String? = null,
+    ) {
+        val route = _state.value.activeRoute
+        val key = targetDeviceKey?.takeIf { it.isNotBlank() } ?: route.deviceKey
+        val label = targetDeviceLabel?.takeIf { it.isNotBlank() } ?: route.label
+        val updated =
+            runCatching {
+                val nextJson =
+                    DeviceAudioMemoryStore.upsertRoomEq(
+                        Settings.shared.deviceAudioMemoryJson,
+                        key,
+                        profile,
+                        enabled,
+                    )
+                Settings.shared.deviceAudioMemoryJson = nextJson
+                nextJson
+            }.getOrDefault("")
+        if (key == route.deviceKey) {
+            DeviceCalibrationStore.syncForDevice(route.deviceKey, label, updated)
+        }
+    }
+
+    fun setDeviceRoomEqEnabled(enabled: Boolean) {
+        val existing = DeviceCalibrationStore.state.value.roomEqProfile ?: return
+        setDeviceRoomEq(existing, enabled)
     }
 
     fun updateUsbBitPerfectActive(active: Boolean) {

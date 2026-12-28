@@ -5,6 +5,8 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.metrolist.shared.audio.AudiophileAutopilot
+import com.metrolist.shared.audio.DeviceCalibrationStore
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
 import com.metrolist.shared.equalizer.EqualizerConfiguration
 import com.metrolist.shared.equalizer.EqualizerProfile
@@ -17,12 +19,13 @@ import java.nio.ByteBuffer
 /** Supports both 32-bit float and 16-bit PCM while bypassing unsupported formats cleanly. */
 @OptIn(UnstableApi::class)
 internal class EqualizerAudioProcessor(
+    private val deviceCalibrationProfile: () -> EqualizerProfile? = {
+        if (AudiophileAutopilot.effectivePureDirect()) null else DeviceCalibrationStore.activeCompositeProfile()
+    },
     private val configuration: () -> EqualizerConfiguration = { EqualizerProfiles.configuration },
 ) : BaseAudioProcessor() {
-    constructor(outputBoostDb: () -> Float, activeProfile: () -> EqualizerProfile?) :
-        this({ EqualizerConfiguration(activeProfile(), outputBoostDb().toDouble()) })
-
     private var equalizer: ParametricEqualizer? = null
+    private var deviceEqualizer: ParametricEqualizer? = null
     private var samples = ShortArray(0)
     private var floatSamples = FloatArray(0)
     private var isFloatEncoding = false
@@ -34,12 +37,15 @@ internal class EqualizerAudioProcessor(
 
     @Volatile private var gainReductionDb = 0f
 
+    @Volatile private var deviceEqActiveName = ""
+
     fun diagnosticDetails(): Map<String, String> =
         mapOf(
             "eqSampleRate" to configuredFormat.sampleRate.toString(),
             "eqChannels" to configuredFormat.channelCount.toString(),
             "eqEncoding" to configuredFormat.encoding.toString(),
             "eqGainReductionDb" to gainReductionDb.toString(),
+            "deviceEqActive" to deviceEqActiveName,
         )
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -52,6 +58,7 @@ internal class EqualizerAudioProcessor(
         }
         isFloatEncoding = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
         equalizer = ParametricEqualizer(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
+        deviceEqualizer = ParametricEqualizer(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         return inputAudioFormat
     }
 
@@ -65,14 +72,20 @@ internal class EqualizerAudioProcessor(
         val size = inputBuffer.remaining()
         if (size == 0) return
         val eq = equalizer
+        val devEq = deviceEqualizer
         val current = configuration()
+        val calProfile = deviceCalibrationProfile()
         eq?.update(current.profile)
+        devEq?.update(calProfile)
+        deviceEqActiveName = calProfile?.name.orEmpty()
         val boostDb = current.preampDb.coerceIn(MIN_AUDIO_PREAMP_DB, MAX_AUDIO_BOOST_DB)
 
         if (isFloatEncoding) {
             val count = size / 4
             if (count <= 0) return
-            val bypassCandidate = (eq == null || eq.canBypassUnityFloat(boostDb)) && !AudioSpectrumMeter.hasConsumers.value
+            val mainCanBypass = eq == null || eq.canBypassUnityFloat(boostDb)
+            val devCanBypass = devEq == null || devEq.canBypassUnityFloat(0.0)
+            val bypassCandidate = mainCanBypass && devCanBypass && !AudioSpectrumMeter.hasConsumers.value
             if (bypassCandidate && allFloatInUnitRange(inputBuffer, count)) {
                 gainReductionDb = 0f
                 pendingInput = inputBuffer
@@ -84,10 +97,13 @@ internal class EqualizerAudioProcessor(
             output.order(inputBuffer.order())
             inputBuffer.asFloatBuffer().get(floatSamples, 0, count)
             inputBuffer.position(inputBuffer.limit())
+            if (devEq != null && !devEq.canBypassUnityFloat(0.0)) {
+                devEq.processPcmFloat(floatSamples, count, 0.0)
+            }
             if (eq != null) {
                 eq.processPcmFloat(floatSamples, count, boostDb)
             }
-            val currentGr = eq?.gainReductionDb?.toFloat() ?: 0f
+            val currentGr = maxOf(eq?.gainReductionDb?.toFloat() ?: 0f, devEq?.gainReductionDb?.toFloat() ?: 0f)
             gainReductionDb = currentGr
             AudioSpectrumMeter.accept(
                 floatSamples,
@@ -102,7 +118,9 @@ internal class EqualizerAudioProcessor(
             return
         }
 
-        if ((eq == null || eq.canBypassPcm16(boostDb)) && !AudioSpectrumMeter.hasConsumers.value) {
+        val mainCanBypass = eq == null || eq.canBypassPcm16(boostDb)
+        val devCanBypass = devEq == null || devEq.canBypassPcm16(0.0)
+        if (mainCanBypass && devCanBypass && !AudioSpectrumMeter.hasConsumers.value) {
             gainReductionDb = 0f
             pendingInput = inputBuffer
             pendingOutput = passthrough.of(inputBuffer)
@@ -114,10 +132,13 @@ internal class EqualizerAudioProcessor(
         // Media3 PCM buffers use native byte order, which the short views inherit.
         inputBuffer.asShortBuffer().get(samples, 0, count)
         inputBuffer.position(inputBuffer.limit())
+        if (devEq != null && !devEq.canBypassPcm16(0.0)) {
+            devEq.processPcm16(samples, count, 0.0)
+        }
         if (eq != null) {
             eq.processPcm16(samples, count, boostDb)
         }
-        gainReductionDb = eq?.gainReductionDb?.toFloat() ?: 0f
+        gainReductionDb = maxOf(eq?.gainReductionDb?.toFloat() ?: 0f, devEq?.gainReductionDb?.toFloat() ?: 0f)
         AudioSpectrumMeter.accept(
             samples,
             count,
@@ -164,6 +185,7 @@ internal class EqualizerAudioProcessor(
         pendingInput = AudioProcessor.EMPTY_BUFFER
         pendingOutput = AudioProcessor.EMPTY_BUFFER
         equalizer?.reset()
+        deviceEqualizer?.reset()
     }
 
     override fun onReset() {
@@ -171,6 +193,8 @@ internal class EqualizerAudioProcessor(
         pendingOutput = AudioProcessor.EMPTY_BUFFER
         passthrough.reset()
         equalizer = null
+        deviceEqualizer = null
+        deviceEqActiveName = ""
         configuredFormat = AudioProcessor.AudioFormat.NOT_SET
         gainReductionDb = 0f
     }

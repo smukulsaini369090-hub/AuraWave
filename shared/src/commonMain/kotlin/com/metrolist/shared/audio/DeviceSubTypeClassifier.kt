@@ -5,6 +5,9 @@
 
 package com.metrolist.shared.audio
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -38,6 +41,10 @@ data class DeviceAudioMemoryEntry(
     val key: String,
     val choice: String,
     val crystalIntensity: String? = null,
+    val autoEqProfile: SavedDeviceEqProfile? = null,
+    val autoEqEnabled: Boolean = true,
+    val roomEqProfile: SavedDeviceEqProfile? = null,
+    val roomEqEnabled: Boolean = true,
 )
 
 private val HEADPHONE_REGEX =
@@ -174,6 +181,14 @@ object DeviceAudioMemoryStore {
         return CrystalIntensity.entries.firstOrNull { it.name == raw }
     }
 
+    fun lookupEntry(
+        rawJson: String,
+        deviceKey: String,
+    ): DeviceAudioMemoryEntry? {
+        if (deviceKey.isBlank()) return null
+        return decode(rawJson).lastOrNull { it.key == deviceKey }
+    }
+
     fun upsert(
         rawJson: String,
         deviceKey: String,
@@ -184,13 +199,17 @@ object DeviceAudioMemoryStore {
         if (deviceKey.isBlank()) return rawJson
         val limit = maxEntries.coerceAtLeast(1)
         val decoded = decode(rawJson)
-        val existingIntensity = decoded.lastOrNull { it.key == deviceKey }?.crystalIntensity
+        val existing = decoded.lastOrNull { it.key == deviceKey }
         val filtered = decoded.filterNot { it.key == deviceKey }.toMutableList()
         filtered.add(
             DeviceAudioMemoryEntry(
                 key = deviceKey,
                 choice = choice.name,
-                crystalIntensity = (crystalIntensity?.name ?: existingIntensity),
+                crystalIntensity = (crystalIntensity?.name ?: existing?.crystalIntensity),
+                autoEqProfile = existing?.autoEqProfile,
+                autoEqEnabled = existing?.autoEqEnabled ?: true,
+                roomEqProfile = existing?.roomEqProfile,
+                roomEqEnabled = existing?.roomEqEnabled ?: true,
             ),
         )
         val trimmed = if (filtered.size > limit) filtered.takeLast(limit) else filtered
@@ -206,18 +225,153 @@ object DeviceAudioMemoryStore {
         if (deviceKey.isBlank()) return rawJson
         val limit = maxEntries.coerceAtLeast(1)
         val decoded = decode(rawJson)
-        val existingChoice =
-            decoded.lastOrNull { it.key == deviceKey }?.choice
-                ?: DeviceAudioChoice.AUTO.name
+        val existing = decoded.lastOrNull { it.key == deviceKey }
+        val existingChoice = existing?.choice ?: DeviceAudioChoice.AUTO.name
         val filtered = decoded.filterNot { it.key == deviceKey }.toMutableList()
         filtered.add(
             DeviceAudioMemoryEntry(
                 key = deviceKey,
                 choice = existingChoice,
                 crystalIntensity = intensity.name,
+                autoEqProfile = existing?.autoEqProfile,
+                autoEqEnabled = existing?.autoEqEnabled ?: true,
+                roomEqProfile = existing?.roomEqProfile,
+                roomEqEnabled = existing?.roomEqEnabled ?: true,
             ),
         )
         val trimmed = if (filtered.size > limit) filtered.takeLast(limit) else filtered
         return encode(trimmed)
+    }
+
+    fun upsertAutoEq(
+        rawJson: String,
+        deviceKey: String,
+        profile: SavedDeviceEqProfile?,
+        enabled: Boolean = true,
+        maxEntries: Int = MAX_DEVICE_MEMORY_ENTRIES,
+    ): String =
+        updateEntry(rawJson, deviceKey, maxEntries) { existing ->
+            existing.copy(autoEqProfile = profile, autoEqEnabled = enabled)
+        }
+
+    fun upsertRoomEq(
+        rawJson: String,
+        deviceKey: String,
+        profile: SavedDeviceEqProfile?,
+        enabled: Boolean = true,
+        maxEntries: Int = MAX_DEVICE_MEMORY_ENTRIES,
+    ): String =
+        updateEntry(rawJson, deviceKey, maxEntries) { existing ->
+            existing.copy(roomEqProfile = profile, roomEqEnabled = enabled)
+        }
+
+    private fun updateEntry(
+        rawJson: String,
+        deviceKey: String,
+        maxEntries: Int,
+        transform: (DeviceAudioMemoryEntry) -> DeviceAudioMemoryEntry,
+    ): String {
+        if (deviceKey.isBlank()) return rawJson
+        val limit = maxEntries.coerceAtLeast(1)
+        val decoded = decode(rawJson)
+        val existing =
+            decoded.lastOrNull { it.key == deviceKey }
+                ?: DeviceAudioMemoryEntry(key = deviceKey, choice = DeviceAudioChoice.AUTO.name)
+        val filtered = decoded.filterNot { it.key == deviceKey }.toMutableList()
+        filtered.add(transform(existing))
+        val trimmed = if (filtered.size > limit) filtered.takeLast(limit) else filtered
+        return encode(trimmed)
+    }
+}
+
+/**
+ * Reactive KMP state of the active device's AutoEQ & Room EQ correction layers.
+ * Read lock-free from [com.metrolist.android.playback.EqualizerAudioProcessor] without touching DataStore per PCM block.
+ */
+data class ActiveDeviceCalibration(
+    val deviceKey: String = "",
+    val deviceLabel: String = "",
+    val autoEqProfile: SavedDeviceEqProfile? = null,
+    val autoEqEnabled: Boolean = true,
+    val roomEqProfile: SavedDeviceEqProfile? = null,
+    val roomEqEnabled: Boolean = true,
+) {
+    val hasActiveCorrection: Boolean
+        get() = (autoEqEnabled && autoEqProfile != null && autoEqProfile.bands.isNotEmpty()) ||
+            (roomEqEnabled && roomEqProfile != null && roomEqProfile.bands.isNotEmpty())
+
+    val activeProfileCount: Int
+        get() =
+            (if (autoEqEnabled && autoEqProfile != null) 1 else 0) +
+                (if (roomEqEnabled && roomEqProfile != null) 1 else 0)
+}
+
+object DeviceCalibrationStore {
+    private val _state = MutableStateFlow(ActiveDeviceCalibration())
+    val state: StateFlow<ActiveDeviceCalibration> = _state.asStateFlow()
+
+    @kotlin.concurrent.Volatile
+    private var cachedComposite: Pair<ActiveDeviceCalibration, com.metrolist.shared.equalizer.EqualizerProfile?> =
+        ActiveDeviceCalibration() to null
+
+    fun syncForDevice(
+        deviceKey: String,
+        deviceLabel: String,
+        rawMemoryJson: String,
+    ) {
+        val entry = DeviceAudioMemoryStore.lookupEntry(rawMemoryJson, deviceKey)
+        val next =
+            ActiveDeviceCalibration(
+                deviceKey = deviceKey,
+                deviceLabel = deviceLabel.ifBlank { deviceKey },
+                autoEqProfile = entry?.autoEqProfile,
+                autoEqEnabled = entry?.autoEqEnabled ?: true,
+                roomEqProfile = entry?.roomEqProfile,
+                roomEqEnabled = entry?.roomEqEnabled ?: true,
+            )
+        if (_state.value != next) {
+            _state.value = next
+        }
+    }
+
+    /**
+     * Returns the composed per-device EqualizerProfile (Room EQ speaker correction + AutoEQ curve)
+     * with safe combined preamp clamped to `[-18, +6] dB`, or `null` if bypassed/empty.
+     * Cached by reference so audio threads allocate zero objects in steady state.
+     */
+    fun activeCompositeProfile(): com.metrolist.shared.equalizer.EqualizerProfile? {
+        val snap = _state.value
+        val cached = cachedComposite
+        if (cached.first === snap) return cached.second
+        val room = snap.roomEqProfile?.takeIf { snap.roomEqEnabled && it.bands.isNotEmpty() }
+        val auto = snap.autoEqProfile?.takeIf { snap.autoEqEnabled && it.bands.isNotEmpty() }
+        val composed =
+            when {
+                room == null && auto == null -> null
+                else -> {
+                    val bands =
+                        buildList {
+                            room?.bands?.forEach { add(it.toParametricBand()) }
+                            auto?.bands?.forEach { add(it.toParametricBand()) }
+                        }
+                    val combinedPreamp =
+                        ((room?.preampDb ?: 0.0) + (auto?.preampDb ?: 0.0))
+                            .coerceIn(MIN_AUTOEQ_PREAMP_DB, MAX_AUTOEQ_PREAMP_DB)
+                    val label =
+                        listOfNotNull(room?.name, auto?.name)
+                            .joinToString(" + ")
+                            .ifBlank { "Device EQ" }
+                    com.metrolist.shared.equalizer.EqualizerProfile(
+                        id = "device_cal_${snap.deviceKey}",
+                        name = label,
+                        bands = bands,
+                        preamp = combinedPreamp,
+                        source = if (room != null && auto != null) "Room+AutoEQ" else (room?.source ?: auto?.source ?: "DeviceEQ"),
+                        outputGainDb = 0.0,
+                    )
+                }
+            }
+        cachedComposite = snap to composed
+        return composed
     }
 }

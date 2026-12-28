@@ -6427,4 +6427,47 @@
     <string name="about_licenses_upstream_attribution">Built upon the open-source Metrolist project (GPL-3.0) by Mo Agamy and MetrolistGroup contributors, upgraded with a custom 32-bit float adaptive audio engine by Mukul Saini.</string>
     <string name="about_licenses_view_license">View GPL-3.0 License</string>
     <string name="about_licenses_view_upstream">View Upstream Project (Metrolist)</string>
+
+    <string name="device_precision_title">Device Acoustic Precision</string>
+    <string name="device_precision_default_device">Active output</string>
+    <string name="autoeq_import_txt">Import AutoEQ .txt</string>
+    <string name="autoeq_paste_txt">Paste .txt</string>
+    <string name="autoeq_paste_dialog_title">Paste AutoEQ / Parametric EQ</string>
+    <string name="autoeq_paste_placeholder">Preamp: -4.2 dB\nFilter 1: ON PK Fc 120 Hz Gain -3.5 dB Q 1.4</string>
+    <string name="autoeq_apply">Apply</string>
+    <string name="autoeq_clear">Clear</string>
+    <string name="autoeq_active_summary">%1$d bands · Preamp %2$s dB</string>
+    <string name="autoeq_auto_preamp_note">Auto headroom preamp applied to avoid clipping.</string>
+    <string name="autoeq_trimmed_note">Top 10 strongest bands kept (%1$d trimmed).</string>
+    <string name="autoeq_skipped_note">%1$d unsupported line(s) skipped.</string>
+    <string name="autoeq_error_empty">Paste or select a non-empty AutoEQ .txt profile.</string>
+    <string name="autoeq_error_too_large">Profile file exceeds the 64 KB safety limit.</string>
+    <string name="autoeq_error_invalid_number">Profile contains an invalid or non-finite number.</string>
+    <string name="autoeq_error_no_filters">No supported PK, LSC, or HSC active filters found.</string>
+
+    <string name="room_cal_title">Room Calibration</string>
+    <string name="room_cal_row_subtitle">4-second sweep to tame bass boom &amp; glare</string>
+    <string name="room_cal_calibrate_cta">Calibrate</string>
+    <string name="room_cal_preflight_title">Before you start</string>
+    <string name="room_cal_preflight_body">Place your phone where you sit, keep speaker volume around 60–70%, and stay quiet for about 6 seconds.</string>
+    <string name="room_cal_start_button">Start 4s Calibration</string>
+    <string name="room_cal_cancel">Cancel</string>
+    <string name="room_cal_retry">Retry</string>
+    <string name="room_cal_recalibrate">Recalibrate</string>
+    <string name="room_cal_open_settings">Open Settings</string>
+    <string name="room_cal_listening_noise">Checking room noise floor…</string>
+    <string name="room_cal_playing_sweep">Playing acoustic sweep…</string>
+    <string name="room_cal_analyzing">Solving Room EQ…</string>
+    <string name="room_cal_mic_source">Mic path: %1$s</string>
+    <string name="room_cal_permission_denied">Microphone permission is only used during the 6-second calibration sweep and is never recorded or uploaded.</string>
+    <string name="room_cal_error_title">Calibration stopped</string>
+    <string name="room_cal_confidence_good">Calibration saved (Good SNR)</string>
+    <string name="room_cal_confidence_fair">Calibration saved (Fair SNR)</string>
+    <string name="room_cal_confidence_retry">Too noisy or clipped — retry in a quieter room</string>
+    <string name="room_cal_saved_summary">Room EQ active · %1$d bands · Preamp %2$s dB</string>
+    <string name="room_cal_on">Room EQ ON</string>
+    <string name="room_cal_bypass">Room EQ Bypassed</string>
+    <string name="room_cal_after_legend">After (EQ)</string>
+    <string name="room_cal_before_legend">Before (Room)</string>
+    <string name="room_cal_mic_disclaimer">Phone mics are best for taming low-mid room boom and harsh peaks. Deep acoustic nulls are intentionally left untouched to protect speaker headroom.</string>
 </resources>

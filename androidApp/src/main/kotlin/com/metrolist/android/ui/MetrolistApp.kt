@@ -2,12 +2,17 @@
 
 package com.metrolist.android.ui
 
+import android.Manifest
 import android.app.SearchManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -169,6 +174,7 @@ import com.metrolist.android.LocalPlayerExpandedOrExpanding
 import com.metrolist.android.LocalPlaylistAdder
 import com.metrolist.android.LocalStartupPresentation
 import com.metrolist.android.MainActivity
+import com.metrolist.android.audio.RoomCalibrationController
 import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
@@ -183,6 +189,7 @@ import com.metrolist.android.playback.isRunnable
 import com.metrolist.android.playback.resolveIncomingPlaybackSong
 import com.metrolist.android.playback.voiceSearchRequest
 import com.metrolist.android.ui.component.FloatingTopAppBar
+import com.metrolist.android.ui.component.rememberMetroEqProfilePicker
 import com.metrolist.android.ui.component.TabTopBarHeight
 import com.metrolist.android.ui.component.TopBarIconButton
 import com.metrolist.android.ui.component.floatingBarCircle
@@ -1030,6 +1037,72 @@ fun MetrolistApp(
                 }
             }
         val isGuestPlaybackLocked by AndroidListenTogetherManager.isGuestPlaybackLockedFlow.collectAsState()
+        val autoEqProfilePickerHost =
+            remember {
+                com.metrolist.shared.ui.equalizer.AutoEqProfilePickerHost { onPicked ->
+                    rememberMetroEqProfilePicker(onPicked)
+                }
+            }
+        val roomCalibrationController =
+            remember(context, playbackController) {
+                RoomCalibrationController(
+                    context = context,
+                    isPlaybackActive = { playbackController.wantsPlayback },
+                    pausePlayback = { playbackController.pausePlayback() },
+                    resumePlayback = { playbackController.resumePlayback() },
+                )
+            }
+        DisposableEffect(roomCalibrationController) {
+            onDispose { roomCalibrationController.cancel() }
+        }
+        var pendingCalibrationTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val recordPermissionLauncher =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                val target = pendingCalibrationTarget
+                pendingCalibrationTarget = null
+                if (granted && target != null) {
+                    roomCalibrationController.startCalibration(target.first, target.second)
+                } else if (!granted) {
+                    val activity = context.findActivity()
+                    val permanentlyDenied =
+                        activity != null &&
+                            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+                    roomCalibrationController.markPermissionDenied(permanentlyDenied)
+                }
+            }
+        val roomCalibrationHost =
+            remember(context, roomCalibrationController) {
+                object : com.metrolist.shared.ui.equalizer.RoomCalibrationHost {
+                    override val state = roomCalibrationController.state
+
+                    override fun startOrRequestPermission(
+                        deviceKey: String,
+                        deviceLabel: String,
+                    ) {
+                        if (roomCalibrationController.hasRecordPermission()) {
+                            roomCalibrationController.startCalibration(deviceKey, deviceLabel)
+                        } else {
+                            pendingCalibrationTarget = deviceKey to deviceLabel
+                            recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+
+                    override fun cancel() = roomCalibrationController.cancel()
+
+                    override fun reset() = roomCalibrationController.reset()
+
+                    override fun openAppSettings() {
+                        val intent =
+                            Intent(
+                                AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                        context.startActivitySafely(intent)
+                    }
+                }
+            }
         NavigationContentProvider(
             miniPlayerTargetContentInset,
             LocalTvAppHasFocus provides tvAppHasFocusProvider,
@@ -1050,6 +1123,8 @@ fun MetrolistApp(
             LocalContextMenuAnchor provides menuAnchor,
             LocalMouseScrollFactors provides rememberMouseScrollFactors(),
             LocalPlaylistAdder provides addToPlaylist,
+            com.metrolist.shared.ui.equalizer.LocalAutoEqProfilePicker provides autoEqProfilePickerHost,
+            com.metrolist.shared.ui.equalizer.LocalRoomCalibrationHost provides roomCalibrationHost,
         ) {
             val appAccountButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 val accountName = authManager.accountName
