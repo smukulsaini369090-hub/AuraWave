@@ -606,6 +606,14 @@ private fun CrystalClarityControlSheet(
                             label = stringResource(Res.string.crystal_clarity_stat_rms),
                             value = "${formatOneDecUi(telemetry.inputRmsDbfs)} → ${formatOneDecUi(telemetry.outputRmsDbfs)} dBFS",
                         )
+                        TelemetryStatRow(
+                            label = "Loudness (M / S)",
+                            value = "${formatOneDecUi(telemetry.momentaryLufs)} / ${formatOneDecUi(telemetry.shortTermLufs)} LUFS",
+                        )
+                        TelemetryStatRow(
+                            label = "Output True Peak",
+                            value = "${formatOneDecUi(telemetry.truePeakDbtp)} dBTP",
+                        )
                     }
                 }
             }

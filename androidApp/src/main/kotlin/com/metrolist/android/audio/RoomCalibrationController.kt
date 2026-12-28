@@ -244,11 +244,15 @@ class RoomCalibrationController(
 
             try {
                 val us = java.util.Locale.US
+                val bandSummary =
+                    result.profile.bands.joinToString(",") { b ->
+                        String.format(us, "%.0fHz:%.1fdB@Q%.2f", b.frequencyHz, b.gainDb, b.q)
+                    }
                 Log.i(
                     TAG,
                     String.format(
                         us,
-                        "Completed key=%s src=%s snr=%.1fdB noise=%.1fdB sweep=%.1fdB lag=%.1fms corr=%.3f psr=%.1f clip=%s(%d) conf=%s bands=%d",
+                        "Completed key=%s src=%s snr=%.1fdB noise=%.1fdB sweep=%.1fdB lag=%.1fms corr=%.3f psr=%.1f clip=%s(%d) conf=%s preamp=%.1fdB bands=%d [%s]",
                         deviceKey,
                         result.micSource,
                         result.snrDb,
@@ -260,7 +264,9 @@ class RoomCalibrationController(
                         result.clipped,
                         result.clippedSampleCount,
                         result.confidence,
+                        result.profile.preampDb,
                         result.profile.bands.size,
+                        bandSummary,
                     ),
                 )
             } catch (_: Throwable) {

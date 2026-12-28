@@ -14,6 +14,8 @@ import androidx.media3.common.util.UnstableApi
 import com.metrolist.shared.audio.CrystalClarityParams
 import com.metrolist.shared.audio.CrystalClarityTelemetryStore
 import com.metrolist.shared.audio.CrystalDspTelemetry
+import com.metrolist.shared.audio.LufsLoudnessMeter
+import com.metrolist.shared.audio.TruePeakFirEstimator
 import com.metrolist.shared.audio.CrystalIntensity
 import java.nio.ByteBuffer
 import kotlin.math.PI
@@ -58,10 +60,11 @@ private const val NOISE_GATE_FLOOR_DB = -55.0f
 private const val NOISE_GATE_FULL_DB = -48.0f
 private const val SILENCE_FREEZE_POWER = 3.1622777e-6f // 10^(-55 / 10)
 
-// Slow 1.5s RMS song-adaptive tracker + low-mid mud ratio tilt (frozen below -55 dBFS).
+// Slow 1.2s / BS.1770-4 Short-Term LUFS song-adaptive tracker + low-mid mud ratio tilt (frozen below -55 LUFS).
 private const val ADAPTIVE_RMS_TAU_SECONDS = 1.2
 private const val EXCURSION_TAU_SECONDS = 0.8
 private const val ADAPTIVE_REF_RMS_DB = -13.0f
+private const val ADAPTIVE_REF_LUFS = -10.5f // Matches -13 dBFS per-channel RMS (+3 dB stereo sum, K-weighted).
 private const val ADAPTIVE_DRIVE_SLOPE = 0.50f
 private const val ADAPTIVE_DRIVE_MIN_DB = -4.5f
 private const val ADAPTIVE_DRIVE_MAX_DB = 2.0f
@@ -253,7 +256,10 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
     private var excZ1L = 0f; private var excZ2L = 0f; private var excZ1R = 0f; private var excZ2R = 0f
     private var excursionPower = 0f
 
-    // Stage 6: Lazily allocated lookahead ring buffer + 4-point Catmull-Rom history + O(1) monotonic deque.
+    // Stage 6: Lazily allocated lookahead ring buffer + BS.1770-4 48-tap 4x FIR true-peak + O(1) monotonic deque.
+    private val lufsMeter = LufsLoudnessMeter()
+    private val truePeakEstimator = TruePeakFirEstimator()
+    private var peakOutputTruePeakLinear = 0f
     private var lookaheadFrames = 0
     private var ringCapacity = 0
     private var wetRingL = FloatArray(0)
@@ -270,8 +276,6 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
     private var dqHead = 0
     private var dqTail = 0
     private var seqCounter = 0L
-    private var tpPrev2L = 0f; private var tpPrev1L = 0f; private var tpCurrL = 0f
-    private var tpPrev2R = 0f; private var tpPrev1R = 0f; private var tpCurrR = 0f
     private var limiterGain = 1f
     private var peakLimiterGrDb = 0f
 
@@ -308,6 +312,9 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             "crystalCeilingDbtp" to formatOneDec(p.truePeakCeilingDbtp),
             "crystalInRmsDbfs" to formatOneDec(t.inputRmsDbfs),
             "crystalOutRmsDbfs" to formatOneDec(t.outputRmsDbfs),
+            "crystalMomentaryLufs" to formatOneDec(t.momentaryLufs),
+            "crystalShortTermLufs" to formatOneDec(t.shortTermLufs),
+            "crystalTruePeakDbtp" to formatOneDec(t.truePeakDbtp),
             "crystalMonoGuard" to formatTwoDec(t.monoGuardAmount),
             "crystalDriveTrimDb" to formatOneDec(adaptiveDriveTrimDb),
             "crystalMudTiltDb" to formatOneDec(adaptiveMudTiltDb),
@@ -368,6 +375,9 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         meterPublishIntervalFrames = (sampleRate / 10).coerceAtLeast(512)
         logIntervalFrames = (sampleRate * 2).coerceAtLeast(48_000)
 
+        if (rateChanged || !stateInitialized) {
+            lufsMeter.configure(newRate)
+        }
         if (rateChanged) {
             stateInitialized = false
             lastAppliedParams = null
@@ -620,9 +630,10 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
                 currentDeEssCutDb = 0f
             }
 
-            // Slow 1.5s RMS song-adaptive tracker + low-mid mud tilt + speaker excursion guard.
+            // Slow 1.2s RMS + ITU-R BS.1770-4 K-weighted LUFS song-adaptive tracker + low-mid mud tilt.
             val procPower = 0.5f * (procL * procL + procR * procR)
             val procAboveFloor = procPower > SILENCE_FREEZE_POWER
+            lufsMeter.processFrame(procL, procR)
             val oneMinusLp = 1f - lowMidLpAlpha
             lowMidLpL = flushDenormal(oneMinusLp * procL + lowMidLpAlpha * lowMidLpL)
             lowMidLpR = flushDenormal(oneMinusLp * procR + lowMidLpAlpha * lowMidLpR)
@@ -674,12 +685,14 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             val drivenL = sanitizeFinite(procL * totalMakeup)
             val drivenR = sanitizeFinite(procR * totalMakeup)
 
-            val tpL = estimateTruePeak(tpPrev2L, tpPrev1L, tpCurrL, drivenL)
-            val tpR = estimateTruePeak(tpPrev2R, tpPrev1R, tpCurrR, drivenR)
-            tpPrev2L = tpPrev1L; tpPrev1L = tpCurrL; tpCurrL = drivenL
-            tpPrev2R = tpPrev1R; tpPrev1R = tpCurrR; tpCurrR = drivenR
-            val truePeak = max(tpL, tpR)
+            val truePeak = truePeakEstimator.estimatePeak(drivenL, drivenR)
             val reqGain = if (truePeak > ceilingLinear && truePeak > 1e-6f) ceilingLinear / truePeak else 1f
+            val estOutTruePeak = min(truePeak * min(limiterGain, reqGain), ceilingLinear)
+            if (estOutTruePeak > peakOutputTruePeakLinear) {
+                peakOutputTruePeakLinear = estOutTruePeak
+            } else {
+                peakOutputTruePeakLinear *= 0.99985f
+            }
 
             // Record into O(1) monotonic deque for sliding-window minimum gain across lookaheadFrames.
             val seq = seqCounter++
@@ -773,10 +786,12 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             logSampleCounter++
             if (logSampleCounter >= logIntervalFrames) {
                 logSampleCounter = 0
-                val t = lastTelemetry
-                logInfo(
-                    "Crystal ${t.intensity.name} frames=${t.processedFrames} lift=+${formatOneDec(t.vocalLiftDb)}dB deEss=-${formatOneDec(t.dynamicDeEssDb)}dB harsh=-${formatOneDec(t.harshnessCutDb)}dB limGR=-${formatOneDec(t.limiterGainReductionDb)}dB ceil=${formatOneDec(t.peakCeilingDbtp)}dBTP rms=${formatOneDec(t.inputRmsDbfs)}->${formatOneDec(t.outputRmsDbfs)}dBFS mono=${formatTwoDec(t.monoGuardAmount)}",
-                )
+                if (isDebugTelemetryEnabled()) {
+                    val t = lastTelemetry
+                    logInfo(
+                        "Crystal ${t.intensity.name} frames=${t.processedFrames} lift=+${formatOneDec(t.vocalLiftDb)}dB deEss=-${formatOneDec(t.dynamicDeEssDb)}dB harsh=-${formatOneDec(t.harshnessCutDb)}dB limGR=-${formatOneDec(t.limiterGainReductionDb)}dB ceil=${formatOneDec(t.peakCeilingDbtp)}dBTP rms=${formatOneDec(t.inputRmsDbfs)}->${formatOneDec(t.outputRmsDbfs)}dBFS lufs=${formatOneDec(t.momentaryLufs)}/${formatOneDec(t.shortTermLufs)}LUFS tp=${formatOneDec(t.truePeakDbtp)}dBTP mono=${formatTwoDec(t.monoGuardAmount)}",
+                    )
+                }
             }
         }
 
@@ -878,8 +893,8 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         dqHead = 0
         dqTail = 0
         seqCounter = 0L
-        tpPrev2L = 0f; tpPrev1L = 0f; tpCurrL = 0f
-        tpPrev2R = 0f; tpPrev1R = 0f; tpCurrR = 0f
+        truePeakEstimator.reset()
+        peakOutputTruePeakLinear = 0f
         limiterGain = 1f
         peakLimiterGrDb = 0f
     }
@@ -986,11 +1001,16 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         currentVocalSideGainLinear = dbToLinear(effectiveSideDuckDb)
         currentBroadbandUpLinear = dbToLinear(currentVocalUpDb * UPWARD_BROADBAND_SHARE)
 
-        if (adaptiveDynamicsEnabled && adaptivePowerInitialized && slowRmsPower > SILENCE_FREEZE_POWER) {
-            val rmsDb = (10.0 * log10(slowRmsPower.toDouble())).toFloat()
+        if (adaptiveDynamicsEnabled && (lufsMeter.hasShortTermEstimate || (adaptivePowerInitialized && slowRmsPower > SILENCE_FREEZE_POWER))) {
             val desiredDriveTrim =
-                ((ADAPTIVE_REF_RMS_DB - rmsDb) * ADAPTIVE_DRIVE_SLOPE)
-                    .coerceIn(ADAPTIVE_DRIVE_MIN_DB, ADAPTIVE_DRIVE_MAX_DB)
+                if (lufsMeter.hasShortTermEstimate) {
+                    ((ADAPTIVE_REF_LUFS - lufsMeter.shortTermLufs) * ADAPTIVE_DRIVE_SLOPE)
+                        .coerceIn(ADAPTIVE_DRIVE_MIN_DB, ADAPTIVE_DRIVE_MAX_DB)
+                } else {
+                    val rmsDb = (10.0 * log10(slowRmsPower.toDouble())).toFloat()
+                    ((ADAPTIVE_REF_RMS_DB - rmsDb) * ADAPTIVE_DRIVE_SLOPE)
+                        .coerceIn(ADAPTIVE_DRIVE_MIN_DB, ADAPTIVE_DRIVE_MAX_DB)
+                }
             currentDriveTrimDb += (desiredDriveTrim - currentDriveTrimDb) * 0.15f
             adaptiveDriveTrimDb = currentDriveTrimDb
             val baseDriveDb = lastAppliedParams?.makeupDriveDb ?: 0f
@@ -1043,6 +1063,12 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
                 currentVocalUpDb
         val inDb = if (meterInPower > 1e-10f) (10.0 * log10(meterInPower.toDouble())).toFloat() else -96f
         val outDb = if (meterOutPower > 1e-10f) (10.0 * log10(meterOutPower.toDouble())).toFloat() else -96f
+        val tpDb =
+            if (peakOutputTruePeakLinear > 1e-5f) {
+                (20.0 * log10(peakOutputTruePeakLinear.toDouble())).toFloat().coerceAtMost(ceilingDbtp)
+            } else {
+                -96f
+            }
         val snapshot =
             CrystalDspTelemetry(
                 enabled = enabled,
@@ -1056,6 +1082,9 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
                 outputRmsDbfs = outDb,
                 peakCeilingDbtp = ceilingDbtp,
                 monoGuardAmount = currentMonoGuard,
+                momentaryLufs = lufsMeter.momentaryLufs,
+                shortTermLufs = lufsMeter.shortTermLufs,
+                truePeakDbtp = tpDb,
             )
         lastTelemetry = snapshot
         CrystalClarityTelemetryStore.publish(snapshot)
@@ -1295,27 +1324,10 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         adaptiveUpdateCounter = 0
         excZ1L = 0f; excZ2L = 0f; excZ1R = 0f; excZ2R = 0f; excursionPower = 0f
         meterInPower = 0f; meterOutPower = 0f; meterSampleCounter = 0; logSampleCounter = 0
+        lufsMeter.reset()
+        truePeakEstimator.reset()
+        peakOutputTruePeakLinear = 0f
         resetRingState()
-    }
-
-    private fun estimateTruePeak(
-        p0: Float,
-        p1: Float,
-        p2: Float,
-        p3: Float,
-    ): Float {
-        var peak = max(abs(p1), abs(p2))
-        val c0 = 2f * p1
-        val c1 = -p0 + p2
-        val c2 = 2f * p0 - 5f * p1 + 4f * p2 - p3
-        val c3 = -p0 + 3f * p1 - 3f * p2 + p3
-        val y25 = abs(0.5f * (c0 + c1 * 0.25f + c2 * 0.0625f + c3 * 0.015625f))
-        val y50 = abs(0.5f * (c0 + c1 * 0.50f + c2 * 0.2500f + c3 * 0.125000f))
-        val y75 = abs(0.5f * (c0 + c1 * 0.75f + c2 * 0.5625f + c3 * 0.421875f))
-        if (y25 > peak) peak = y25
-        if (y50 > peak) peak = y50
-        if (y75 > peak) peak = y75
-        return peak
     }
 
     private fun softLimit(sample: Float): Float {
@@ -1396,7 +1408,15 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         return "$sign${absH / 100}.$frac"
     }
 
+    private fun isDebugTelemetryEnabled(): Boolean =
+        try {
+            Log.isLoggable(TAG, Log.DEBUG)
+        } catch (_: Throwable) {
+            false
+        }
+
     private fun logInfo(message: String) {
+        if (!isDebugTelemetryEnabled()) return
         try {
             Log.i(TAG, message)
         } catch (_: Throwable) {

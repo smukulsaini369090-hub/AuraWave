@@ -146,6 +146,9 @@ data class CrystalDspTelemetry(
     val outputRmsDbfs: Float = -96f,
     val peakCeilingDbtp: Float = CrystalClarityParams.WIRED_CEILING_DBTP,
     val monoGuardAmount: Float = 0f,
+    val momentaryLufs: Float = -96f,
+    val shortTermLufs: Float = -96f,
+    val truePeakDbtp: Float = -96f,
 )
 
 /**

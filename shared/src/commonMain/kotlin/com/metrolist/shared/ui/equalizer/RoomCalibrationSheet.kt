@@ -515,69 +515,113 @@ private fun RoomCurveCanvas(
     afterColor: Color,
     gridColor: Color,
 ) {
+    val maxAbsDb =
+        maxOf(
+            12.0,
+            beforeDb.maxOfOrNull { abs(it) } ?: 0.0,
+            afterDb.maxOfOrNull { abs(it) } ?: 0.0,
+        )
+    // Auto-scale in clean 6 dB steps (12, 18, 24, 30 dB) so heavy room boom never flat-clips.
+    val yRangeDb = ((((maxAbsDb + 2.0) / 6.0).toInt() + 1) * 6).coerceIn(12, 30)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Canvas(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .padding(12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (hz.size < 2 || beforeDb.size != hz.size || afterDb.size != hz.size) return@Canvas
-            val fMin = hz.first()
-            val fMax = hz.last()
-            val logSpan = ln(fMax / fMin).coerceAtLeast(1e-6)
-            val yRange = 12f // +-12 dB display
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("+$yRangeDb dB", style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text("0 dB", style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text("-$yRangeDb dB", style = MaterialTheme.typography.labelSmall, color = labelColor)
+            }
+            Canvas(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+            ) {
+                if (hz.size < 2 || beforeDb.size != hz.size || afterDb.size != hz.size) return@Canvas
+                val fMin = hz.first()
+                val fMax = hz.last()
+                val logSpan = ln(fMax / fMin).coerceAtLeast(1e-6)
+                val yRange = yRangeDb.toFloat()
 
-            fun xOf(freq: Double): Float = ((ln(freq / fMin) / logSpan) * size.width).toFloat()
+                fun xOf(freq: Double): Float = ((ln(freq / fMin) / logSpan) * size.width).toFloat()
 
-            fun yOf(db: Double): Float = ((yRange - db.toFloat().coerceIn(-yRange, yRange)) / (2f * yRange)) * size.height
+                fun yOf(db: Double): Float = ((yRange - db.toFloat().coerceIn(-yRange, yRange)) / (2f * yRange)) * size.height
 
-            // Grid: 0 dB, +6 dB, -6 dB
-            for (g in listOf(-6.0, 0.0, 6.0)) {
-                val py = yOf(g)
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, py),
-                    end = Offset(size.width, py),
-                    strokeWidth = if (g == 0.0) 2f else 1f,
+                // Horizontal dB grid lines: -half, 0, +half, and bounds.
+                val half = yRangeDb / 2.0
+                for (g in listOf(-yRangeDb.toDouble(), -half, 0.0, half, yRangeDb.toDouble())) {
+                    val py = yOf(g)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, py),
+                        end = Offset(size.width, py),
+                        strokeWidth = if (g == 0.0) 2.2f else 1f,
+                    )
+                }
+
+                // Vertical frequency reference guides: 100 Hz, 1 kHz, 10 kHz.
+                for (f in listOf(100.0, 1_000.0, 10_000.0)) {
+                    if (f in fMin..fMax) {
+                        val px = xOf(f)
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.65f),
+                            start = Offset(px, 0f),
+                            end = Offset(px, size.height),
+                            strokeWidth = 1f,
+                        )
+                    }
+                }
+
+                val beforePath = Path()
+                val afterPath = Path()
+                hz.indices.forEach { i ->
+                    val px = xOf(hz[i])
+                    val by = yOf(beforeDb[i])
+                    val ay = yOf(afterDb[i])
+                    if (i == 0) {
+                        beforePath.moveTo(px, by)
+                        afterPath.moveTo(px, ay)
+                    } else {
+                        beforePath.lineTo(px, by)
+                        afterPath.lineTo(px, ay)
+                    }
+                }
+
+                drawPath(
+                    path = beforePath,
+                    color = beforeColor,
+                    style =
+                        Stroke(
+                            width = 3f,
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+                        ),
+                )
+                drawPath(
+                    path = afterPath,
+                    color = afterColor,
+                    style = Stroke(width = 4f, cap = StrokeCap.Round),
                 )
             }
-
-            val beforePath = Path()
-            val afterPath = Path()
-            hz.indices.forEach { i ->
-                val px = xOf(hz[i])
-                val by = yOf(beforeDb[i])
-                val ay = yOf(afterDb[i])
-                if (i == 0) {
-                    beforePath.moveTo(px, by)
-                    afterPath.moveTo(px, ay)
-                } else {
-                    beforePath.lineTo(px, by)
-                    afterPath.lineTo(px, ay)
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("100 Hz", style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text("1 kHz", style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text("10 kHz", style = MaterialTheme.typography.labelSmall, color = labelColor)
             }
-
-            drawPath(
-                path = beforePath,
-                color = beforeColor,
-                style =
-                    Stroke(
-                        width = 3f,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
-                    ),
-            )
-            drawPath(
-                path = afterPath,
-                color = afterColor,
-                style = Stroke(width = 4f, cap = StrokeCap.Round),
-            )
         }
     }
 }
