@@ -24,6 +24,9 @@ local.properties
 .cxx
 *.keystore
 !debug.keystore
+*.p12
+keystore.properties
+signing.properties
 
 # Desktop
 *.dll

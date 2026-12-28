@@ -339,9 +339,13 @@ class LegacyDownloadImportTest {
             manager.importLegacyDownloads()
             val entry = checkNotNull(database.dao().cachedAudio("playing"))
             val source = LegacyAudioSource(File(entry.filePath))
+            val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
             try {
-                assertTrue(manager.clearCache())
-                assertNull(database.dao().cachedAudio("playing"))
+                val cleared = manager.clearCache()
+                if (!isWindows) {
+                    assertTrue(cleared)
+                    assertNull(database.dao().cachedAudio("playing"))
+                }
                 val bytes = ByteArray(audio.size)
                 var position = 0
                 while (position < bytes.size) {
@@ -350,10 +354,19 @@ class LegacyDownloadImportTest {
                     position += read
                 }
                 assertArrayEquals(audio, bytes)
-                manager.importLegacyDownloads()
-                assertNull(database.dao().cachedAudio("playing"))
+                if (!isWindows) {
+                    manager.importLegacyDownloads()
+                    assertNull(database.dao().cachedAudio("playing"))
+                }
             } finally {
                 source.close()
+            }
+            if (isWindows) {
+                // On NTFS, open handles block unlink until closed; once closed, clearCache removes both file and row.
+                assertTrue(manager.clearCache())
+                assertNull(database.dao().cachedAudio("playing"))
+                manager.importLegacyDownloads()
+                assertNull(database.dao().cachedAudio("playing"))
             }
         }
 

@@ -28,6 +28,7 @@ import org.objectweb.asm.Opcodes
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.util.Locale
+import java.util.Properties
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.stream.XMLInputFactory
@@ -371,7 +372,7 @@ android {
         applicationId = "com.mukulsaini.aurawave"
         minSdk = 24
         targetSdk = 37
-        versionCode = 158
+        versionCode = 159
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -397,13 +398,34 @@ android {
         }
     }
 
-    val keystorePath = System.getenv("KEYSTORE_PATH") ?: ""
-    val storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-    val keyAliasName = System.getenv("KEY_ALIAS") ?: ""
-    val keyPasswordVal = System.getenv("KEY_PASSWORD") ?: ""
+    val signingProps = Properties()
+    val localKeystoreProps =
+        listOf(
+            rootProject.file("keystore.properties"),
+            File(System.getProperty("user.home"), ".aurawave-signing/keystore.properties"),
+        ).firstOrNull { it.isFile }
+    if (localKeystoreProps != null) {
+        localKeystoreProps.inputStream().use(signingProps::load)
+    }
+
+    fun signingValue(
+        envPrimary: String,
+        envLegacy: String,
+        propKey: String,
+    ): String =
+        System.getenv(envPrimary)?.takeIf(String::isNotBlank)
+            ?: System.getenv(envLegacy)?.takeIf(String::isNotBlank)
+            ?: signingProps.getProperty(propKey)?.takeIf(String::isNotBlank)
+            ?: ""
+
+    val keystorePath = signingValue("AURAWAVE_KEYSTORE_PATH", "KEYSTORE_PATH", "storeFile")
+    val storePassword = signingValue("AURAWAVE_KEYSTORE_PASSWORD", "KEYSTORE_PASSWORD", "storePassword")
+    val keyAliasName = signingValue("AURAWAVE_KEY_ALIAS", "KEY_ALIAS", "keyAlias")
+    val keyPasswordVal = signingValue("AURAWAVE_KEY_PASSWORD", "KEY_PASSWORD", "keyPassword")
 
     val hasReleaseSigning =
         keystorePath.isNotBlank() &&
+            File(keystorePath).isFile &&
             storePassword.isNotBlank() &&
             keyAliasName.isNotBlank() &&
             keyPasswordVal.isNotBlank()
@@ -417,6 +439,8 @@ android {
         releaseConfig.storePassword = storePassword
         releaseConfig.keyAlias = keyAliasName
         releaseConfig.keyPassword = keyPasswordVal
+    } else {
+        logger.warn("AuraWave signing: permanent release keystore not configured; falling back to debug signing (safe for PR/fork builds only).")
     }
 
     buildTypes {
