@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Metrolist</string>
+    <string>AuraWave</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -17,11 +17,11 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>METROLIST_VERSION</string>
-    <key>MetrolistWidgetAppGroupIdentifier</key>
-    <string>$(METROLIST_APP_GROUP_ID)</string>
+    <string>AURAWAVE_VERSION</string>
+    <key>AuraWaveWidgetAppGroupIdentifier</key>
+    <string>$(AURAWAVE_APP_GROUP_ID)</string>
     <key>CFBundleVersion</key>
-    <string>METROLIST_VERSION</string>
+    <string>AURAWAVE_VERSION</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -29,8 +29,8 @@
             <string>Editor</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>metrolist-auth</string>
-                <string>metrolist</string>
+                <string>aurawave-auth</string>
+                <string>aurawave</string>
             </array>
         </dict>
     </array>
@@ -40,7 +40,7 @@
     <true/>
     <key>NSBonjourServices</key>
     <array>
-        <string>_metrolist-connect._tcp.</string>
+        <string>_aurawave-connect._tcp.</string>
         <string>_fcast._tcp.</string>
         <string>_googlecast._tcp.</string>
         <string>_sonos._tcp.</string>
@@ -48,7 +48,7 @@
         <string>_sendspin-server._tcp.</string>
     </array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Metrolist uses the local network to find nearby devices for casting and Device Connect.</string>
+    <string>AuraWave uses the local network to find nearby devices for casting and Device Connect.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -65,7 +65,7 @@
     </array>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
-        <string>com.metrolist.automatic-backup</string>
+        <string>com.aurawave.automatic-backup</string>
     </array>
     <key>UILaunchScreen</key>
     <dict/>
@@ -81,7 +81,7 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Metrolist uses the microphone to recognize music playing nearby.</string>
+    <string>AuraWave uses the microphone to recognize music playing nearby.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

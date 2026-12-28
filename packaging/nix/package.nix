@@ -1,6 +1,6 @@
 { lib, stdenv, appimageTools, fetchurl, glib-networking, makeWrapper, release }:
 let
-  pname = "metrolist";
+  pname = "aurawave";
   version = release.version;
   asset = release.linux.${stdenv.hostPlatform.system};
   src = fetchurl { inherit (asset) url hash; };
@@ -17,12 +17,12 @@ appimageTools.wrapType2 {
     export GIO_EXTRA_MODULES="${glib-networking}/lib/gio/modules''${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}"
   '';
   extraInstallCommands = ''
-    wrapProgram "$out/bin/metrolist" --set METROLIST_LAUNCHER "$out/bin/metrolist"
+    wrapProgram "$out/bin/aurawave" --set AURAWAVE_LAUNCHER "$out/bin/aurawave"
     # Desktops match windows to the entry by app ID, which releases after 14.2.0 changed.
     appId="$(sed -n 's/^StartupWMClass=//p' ${contents}/*.desktop)"
     install -Dm644 ${contents}/*.desktop "$out/share/applications/$appId.desktop"
-    sed -i "s|^Exec=.*|Exec=$out/bin/metrolist %u|" "$out/share/applications/$appId.desktop"
-    install -Dm644 ${contents}/Metrolist.png $out/share/icons/hicolor/512x512/apps/Metrolist.png
+    sed -i "s|^Exec=.*|Exec=$out/bin/aurawave %u|" "$out/share/applications/$appId.desktop"
+    install -Dm644 ${contents}/AuraWave.png $out/share/icons/hicolor/512x512/apps/AuraWave.png
   '';
   meta = {
     description = "YouTube Music desktop client";

@@ -24,7 +24,7 @@ class ExperimentTest(unittest.TestCase):
             self.assertTrue(Path(env["TMPDIR"]).is_relative_to(profile))
             for kind in ("CONFIG", "DATA", "CACHE", "STATE"):
                 self.assertTrue(Path(env[f"XDG_{kind}_HOME"]).is_relative_to(profile))
-            config = profile / "config/metrolist/settings.properties"
+            config = profile / "config/aurawave/settings.properties"
             self.assertIn("sentryEnabled=false", config.read_text())
             config.write_text("saved=true\n")
             run.environment(profile)
@@ -65,13 +65,13 @@ class ExperimentTest(unittest.TestCase):
             work = Path(directory)
             jar = work / "app.jar"
             jar.touch()
-            config = work / "Metrolist.cfg"
+            config = work / "AuraWave.cfg"
             config.write_text("app.classpath=$APPDIR/app.jar\njava-options=-Xmx384m\n"
-                              "java-options=-XX:SharedArchiveFile=$METROLIST_CDS_CACHE/app.jsa\n"
-                              "java-options=-XX:ErrorFile=$METROLIST_JVM_ERROR_FILE\n")
+                              "java-options=-XX:SharedArchiveFile=$AURAWAVE_CDS_CACHE/app.jsa\n"
+                              "java-options=-XX:ErrorFile=$AURAWAVE_JVM_ERROR_FILE\n")
             options, classpath = run.release_options(config, work / "profile")
             self.assertEqual(classpath, str(jar))
-            self.assertIn(f"-XX:SharedArchiveFile={work / 'profile/cache/metrolist/app.jsa'}", options)
+            self.assertIn(f"-XX:SharedArchiveFile={work / 'profile/cache/aurawave/app.jsa'}", options)
             self.assertTrue(all("$" not in option for option in options))
             config.write_text("app.classpath=$APPDIR/*\n")
             self.assertEqual(run.release_options(config, work / "profile")[1], str(work / "*"))
@@ -79,7 +79,7 @@ class ExperimentTest(unittest.TestCase):
     def test_release_options_reject_unknown_environment_variables(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            config = work / "Metrolist.cfg"
+            config = work / "AuraWave.cfg"
             config.write_text("app.classpath=$HOME/private.jar\n")
             with self.assertRaisesRegex(ValueError, "Unrecognized package variable"):
                 run.release_options(config, work / "profile")

@@ -2,7 +2,7 @@
 
 ## Models and hosts
 
-Shared definitions live in `shared/src/commonMain/kotlin/com/metrolist/shared/ui/menu/`. `MediaMenuModel.kt` defines item menus. `SongMenuActions.kt` supplies common song/player actions. Hosts provide playback, navigation, downloads, sharing and dialogs. Missing callbacks hide unavailable actions.
+Shared definitions live in `shared/src/commonMain/kotlin/com/aurawave/shared/ui/menu/`. `MediaMenuModel.kt` defines item menus. `SongMenuActions.kt` supplies common song/player actions. Hosts provide playback, navigation, downloads, sharing and dialogs. Missing callbacks hide unavailable actions.
 
 `MediaMenuPlaybackActions.kt` shares collection playback and queue insertion for desktop and the mobile host. Keep loaders and error presentation in host adapters. Preserve duplicate occurrences, cancellation and the existing queue when loading fails.
 
@@ -54,7 +54,7 @@ Desktop menu hosts capture presses with the shared `contextMenuAnchor` modifier,
 
 Desktop media, video, podcast episode and lyrics-panel menus share `CursorDropdownMenu` and stock Material dropdown motion. Hosts keep the selected item while dismissing so Material can finish its exit. Right-click menus start at the cursor and flip at window edges. Button menus use the trigger bounds captured by `navigationPopupSource`, leave an 8 dp gap, and open below or flip above. Tall button menus scroll within the larger space above or below the trigger. The player More menu opens beside its button, uses the window height and level-3 tonal elevation, flips sides at window edges and falls back above or below when neither side fits.
 
-The player menu opens the compact shared Equalizer dialog on Android, desktop and iOS. Android phones and the shared mobile host close the player menu first. The dialog selects or disables saved profiles, confirms deletion and offers AutoEq and file import where a file picker exists. Android's System equalizer action lives in this dialog and uses the current audio session. MetroEQ and each profile's Edit in MetroEQ action open the full editor. On phones and the shared mobile host, the editor is `MetroEqSheet`, with a single scrim, a drag handle and the animated Tempo and pitch page with predictive Back. Desktop and Android TV use the full editor dialog. Closing the editor returns to the player. Settings opens the full MetroEQ page directly. Android's direct Tempo and pitch menu entry animates in both directions.
+The player menu opens the compact shared Equalizer dialog on Android, desktop and iOS. Android phones and the shared mobile host close the player menu first. The dialog selects or disables saved profiles, confirms deletion and offers AutoEq and file import where a file picker exists. Android's System equalizer action lives in this dialog and uses the current audio session. AuraEQ and each profile's Edit in AuraEQ action open the full editor. On phones and the shared mobile host, the editor is `AuraEqSheet`, with a single scrim, a drag handle and the animated Tempo and pitch page with predictive Back. Desktop and Android TV use the full editor dialog. Closing the editor returns to the player. Settings opens the full AuraEQ page directly. Android's direct Tempo and pitch menu entry animates in both directions.
 
 On Android and desktop, About Artist photos open a full-screen viewer with Share and Download actions and a link to the photo's Last.fm page when available. These actions belong to the viewer. The shared iOS host shows the gallery only.
 
@@ -70,7 +70,7 @@ Album and playlist pages have no playback FABs. Editable playlists have an Add s
 
 Back, More and cover editing sit in the top bar. Like and Remove from library are also in the top-bar menu, and desktop header right-click opens that menu. Search sits at the right end of the sort row, aligned with the artwork and title card. Download, download progress, removal, editing and other collection actions are in the menus.
 
-Saving a cover change on an editable YouTube Music playlist asks whether to apply it only in Metrolist on this device or sync it with YouTube Music. Only the synced option requires a Google account verified with a phone number. Read-only and signed-out playlists offer local cover editing through the playlist menu. Removing a local override keeps the YouTube cover. Cover-only edits do not send a rename or description request, and success feedback appears after the selected operation completes.
+Saving a cover change on an editable YouTube Music playlist asks whether to apply it only in AuraWave on this device or sync it with YouTube Music. Only the synced option requires a Google account verified with a phone number. Read-only and signed-out playlists offer local cover editing through the playlist menu. Removing a local override keeps the YouTube cover. Cover-only edits do not send a rename or description request, and success feedback appears after the selected operation completes.
 
 Collection margins are 16 dp in single-column layouts and 24 dp at the outer edges of the wide layout. Background loading stays top-centered without shifting the header or tracks.
 

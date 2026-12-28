@@ -4,12 +4,12 @@ function millionForm(name, other) {
     return other.replace('quantity="other"', 'quantity="many"');
 }
 
-// Metrolist Compose resources. Leave other Crowdin files unchanged.
+// AuraWave Compose resources. Leave other Crowdin files unchanged.
 if (/(^|\/)strings\.xml$/.test(fileName)) {
     // Drop source-only translator hints, including those for skipped strings.
     content = content.replace(/^[ \t]*<!-- Translators:[\s\S]*?-->[ \t]*\r?\n/gm, "");
     if (content.indexOf("docs/translation-attribution.md") < 0 && /<(string|plurals)\s/.test(content)) {
-        const credits = "<!-- Imported from the official Metrolist Android translations. --><!-- Source revision: 6ee482cbe3a076092436a3cb1b53571ffead3097 --><!-- See docs/translation-attribution.md for credits and licensing. -->";
+        const credits = "<!-- Imported from the official AuraWave Android translations. --><!-- Source revision: 6ee482cbe3a076092436a3cb1b53571ffead3097 --><!-- See docs/translation-attribution.md for credits and licensing. -->";
         content = content.replace(/<resources\b/, credits + "<resources");
     }
     // Compose reads quotes and percent signs literally. Keep %%1$d intact.

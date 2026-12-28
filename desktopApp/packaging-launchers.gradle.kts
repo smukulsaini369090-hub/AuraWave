@@ -7,11 +7,11 @@ import java.time.ZoneOffset
 
 val appVersion = providers.gradleProperty("appVersion").get()
 val linuxAppId = extra["linuxAppId"] as String
-val linuxAppName = if (linuxAppId.endsWith(".nightly")) "Metrolist (nightly)" else "Metrolist"
+val linuxAppName = if (linuxAppId.endsWith(".nightly")) "AuraWave (nightly)" else "AuraWave"
 
-// Metrolist Manager installs a portable ZIP only when this matches its own architecture.
+// AuraWave Manager installs a portable ZIP only when this matches its own architecture.
 val windowsManifestArchitecture =
-    providers.gradleProperty("metrolist.desktop.arch").orElse(System.getProperty("os.arch")).get().lowercase().let {
+    providers.gradleProperty("aurawave.desktop.arch").orElse(System.getProperty("os.arch")).get().lowercase().let {
         if (it.contains("aarch64") || it.contains("arm64")) "aarch64" else "x86_64"
     }
 
@@ -23,10 +23,10 @@ tasks.register("createAppImageLocal") {
 
     val toolsDir = rootProject.file("tools")
     val appImageTool = rootProject.file("tools/appimagetool.AppImage")
-    val packageAppDir = file("${layout.buildDirectory.get()}/compose/binaries/main-release/app/Metrolist")
-    val appDir = file("${layout.buildDirectory.get()}/appimage/Metrolist.AppDir")
-    val outFile = rootProject.file("dist/Metrolist.AppImage")
-    val updateInformation = providers.environmentVariable("METROLIST_APPIMAGE_UPDATE_INFORMATION").orNull
+    val packageAppDir = file("${layout.buildDirectory.get()}/compose/binaries/main-release/app/AuraWave")
+    val appDir = file("${layout.buildDirectory.get()}/appimage/AuraWave.AppDir")
+    val outFile = rootProject.file("dist/AuraWave.AppImage")
+    val updateInformation = providers.environmentVariable("AURAWAVE_APPIMAGE_UPDATE_INFORMATION").orNull
 
     doFirst {
         toolsDir.mkdirs()
@@ -58,13 +58,13 @@ tasks.register("createAppImageLocal") {
 [Desktop Entry]
 Type=Application
 Name=$linuxAppName
-Exec=Metrolist %u
-Icon=Metrolist
+Exec=AuraWave %u
+Icon=AuraWave
 StartupWMClass=$linuxAppId
-Comment=Metrolist music client
+Comment=AuraWave music client
 Categories=AudioVideo;Player;
 Terminal=false
-MimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;
+MimeType=x-scheme-handler/aurawave;x-scheme-handler/aurawave-auth;
             """.trimIndent(),
         )
         Files.createSymbolicLink(
@@ -75,10 +75,10 @@ MimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;
         metainfoFile.parentFile.mkdirs()
         metainfoFile.writeText(
             rootProject
-                .file("flatpak/com.metrolist.desktop.metainfo.xml")
+                .file("flatpak/com.aurawave.desktop.metainfo.xml")
                 .readText()
-                .replace("com.metrolist.desktop", linuxAppId)
-                .replace("<name>Metrolist</name>", "<name>$linuxAppName</name>")
+                .replace("com.aurawave.desktop", linuxAppId)
+                .replace("<name>AuraWave</name>", "<name>$linuxAppName</name>")
                 .replace("@VERSION@", appVersion)
                 .replace("@DATE@", LocalDate.now(ZoneOffset.UTC).toString()),
         )
@@ -87,7 +87,7 @@ MimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;
         rootProject.file("scripts/linux-appimage-apprun.sh").copyTo(appRunFile, overwrite = true)
         appRunFile.setExecutable(true, false)
 
-        val appIconFile = file("${appDir.absolutePath}/Metrolist.png")
+        val appIconFile = file("${appDir.absolutePath}/AuraWave.png")
         val sourceIcon = file("src/desktopMain/resources/logo.png")
         if (!sourceIcon.exists()) {
             throw GradleException("Missing AppImage icon source at ${sourceIcon.absolutePath}")
@@ -150,17 +150,17 @@ tasks.register("patchLinuxLauncher") {
     notCompatibleWithConfigurationCache("File operations are not cached.")
     mustRunAfter(tasks.matching { it.name == "createReleaseDistributable" || it.name == "packageReleaseAppImage" })
 
-    val packageAppDir = file("${layout.buildDirectory.get()}/compose/binaries/main-release/app/Metrolist")
+    val packageAppDir = file("${layout.buildDirectory.get()}/compose/binaries/main-release/app/AuraWave")
     val linkedRuntimeDirectory = layout.buildDirectory.dir("compose/tmp/main-release/runtime")
     dependsOn("createReleaseRuntimeImage")
 
     doLast {
         val binDir = packageAppDir.resolve("bin")
-        val launcher = binDir.resolve("Metrolist")
-        val realBinary = binDir.resolve("Metrolist.bin")
+        val launcher = binDir.resolve("AuraWave")
+        val realBinary = binDir.resolve("AuraWave.bin")
         val libAppDir = packageAppDir.resolve("lib/app")
-        val cfgFile = libAppDir.resolve("Metrolist.cfg")
-        val newCfgFile = binDir.resolve("Metrolist.bin.cfg")
+        val cfgFile = libAppDir.resolve("AuraWave.cfg")
+        val newCfgFile = binDir.resolve("AuraWave.bin.cfg")
 
         fun patchCfgFile(file: File) {
             if (!file.exists()) return
@@ -205,10 +205,10 @@ tasks.register("patchLinuxLauncher") {
         if (cfgFile.exists()) {
             patchCfgFile(cfgFile)
             cfgFile.copyTo(newCfgFile, overwrite = true)
-            cfgFile.copyTo(libAppDir.resolve("Metrolist.bin.cfg"), overwrite = true)
+            cfgFile.copyTo(libAppDir.resolve("AuraWave.bin.cfg"), overwrite = true)
         } else {
             patchCfgFile(newCfgFile)
-            patchCfgFile(libAppDir.resolve("Metrolist.bin.cfg"))
+            patchCfgFile(libAppDir.resolve("AuraWave.bin.cfg"))
         }
 
         // Write the wrapper script
@@ -224,7 +224,7 @@ export SKIKO_WAYLAND="${SKIKO_WAYLAND:-1}"
 # Embedded GTK login windows are X11 children of AWT windows; use Wayland when X11 is absent or native Wayland is requested.
 if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -S "${XDG_RUNTIME_DIR:-}/wayland-0" ]; then has_wayland=1; else has_wayland=0; fi
 if [ -z "${GDK_BACKEND:-}" ]; then
-    if [ "$has_wayland" = "1" ] && { [ "${METROLIST_USE_WAYLAND:-0}" = "1" ] || [ "${METROLIST_USE_WAKEFIELD:-0}" = "1" ]; }; then
+    if [ "$has_wayland" = "1" ] && { [ "${AURAWAVE_USE_WAYLAND:-0}" = "1" ] || [ "${AURAWAVE_USE_WAKEFIELD:-0}" = "1" ]; }; then
         export GDK_BACKEND=wayland
     elif [ -n "${DISPLAY:-}" ]; then
         export GDK_BACKEND=x11
@@ -239,8 +239,8 @@ export _JAVA_AWT_WM_NONREPARENTING="${_JAVA_AWT_WM_NONREPARENTING:-1}"
 # Under X11, GTK serves tray/theme helpers and software WebViews; skip GTK GLX/LLVM initialization.
 if [ "${GDK_BACKEND:-}" = "x11" ] && {
     [ "$has_wayland" = "0" ] ||
-        [ "${METROLIST_USE_WAYLAND:-}" = "0" ] ||
-        [ "${METROLIST_USE_WAKEFIELD:-}" = "0" ]
+        [ "${AURAWAVE_USE_WAYLAND:-}" = "0" ] ||
+        [ "${AURAWAVE_USE_WAKEFIELD:-}" = "0" ]
 }; then
     export GDK_GL="${GDK_GL:-disable}"
 fi
@@ -306,43 +306,43 @@ if [ -z "$XCURSOR_SIZE" ]; then
 fi
 
 if [ -n "$XCURSOR_SIZE" ]; then
-    export METROLIST_CURSOR_CONFIGURED=1
+    export AURAWAVE_CURSOR_CONFIGURED=1
 fi
 
 # Keep archives outside read-only installations, including AppImage mounts and Flatpak's /app.
 case "$XDG_CACHE_HOME" in
-    /*) METROLIST_CDS_CACHE="$XDG_CACHE_HOME/metrolist" ;;
-    *) METROLIST_CDS_CACHE="$HOME/.cache/metrolist" ;;
+    /*) AURAWAVE_CDS_CACHE="$XDG_CACHE_HOME/aurawave" ;;
+    *) AURAWAVE_CDS_CACHE="$HOME/.cache/aurawave" ;;
 esac
-export METROLIST_CDS_CACHE
+export AURAWAVE_CDS_CACHE
 
 case "$XDG_STATE_HOME" in
-    /*) METROLIST_LOG_DIR="$XDG_STATE_HOME/metrolist/logs" ;;
-    *) METROLIST_LOG_DIR="$HOME/.local/state/metrolist/logs" ;;
+    /*) AURAWAVE_LOG_DIR="$XDG_STATE_HOME/aurawave/logs" ;;
+    *) AURAWAVE_LOG_DIR="$HOME/.local/state/aurawave/logs" ;;
 esac
-METROLIST_JVM_ERROR_FILE="$(printf '%s' "$METROLIST_LOG_DIR" | sed 's/%/%%/g')/hs_err_pid%p.log"
-export METROLIST_JVM_ERROR_FILE
+AURAWAVE_JVM_ERROR_FILE="$(printf '%s' "$AURAWAVE_LOG_DIR" | sed 's/%/%%/g')/hs_err_pid%p.log"
+export AURAWAVE_JVM_ERROR_FILE
 
 # ── Launch ───────────────────────────────────────────────────────────────────
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-export METROLIST_DESKTOP_LAUNCHER="$DIR/Metrolist"
+export AURAWAVE_DESKTOP_LAUNCHER="$DIR/AuraWave"
 # Supervise Wayland so Java exceptions and native process failures can retry once through XWayland.
-if [ "$has_wayland" = "1" ] && [ "${METROLIST_USE_WAYLAND:-}" != "0" ] &&
-    [ "${METROLIST_USE_WAKEFIELD:-}" != "0" ] &&
+if [ "$has_wayland" = "1" ] && [ "${AURAWAVE_USE_WAYLAND:-}" != "0" ] &&
+    [ "${AURAWAVE_USE_WAKEFIELD:-}" != "0" ] &&
     { [ -n "${DISPLAY:-}" ] || [ -f "${XDG_RUNTIME_DIR:-}/x11-display" ]; }; then
-    attempt_file="$(mktemp "${TMPDIR:-/tmp}/metrolist-wayland.XXXXXX")" || exec "$DIR/Metrolist.bin" "$@"
-    export METROLIST_WAYLAND_SUPERVISOR_PID="$$"
-    export METROLIST_WAYLAND_ATTEMPT_FILE="$attempt_file"
+    attempt_file="$(mktemp "${TMPDIR:-/tmp}/aurawave-wayland.XXXXXX")" || exec "$DIR/AuraWave.bin" "$@"
+    export AURAWAVE_WAYLAND_SUPERVISOR_PID="$$"
+    export AURAWAVE_WAYLAND_ATTEMPT_FILE="$attempt_file"
     trap 'rm -f -- "$attempt_file"' EXIT
     (
         # Reset SIGINT for the background process and its restarts. Ubuntu ships GNU env as gnuenv.
         for env_cmd in env gnuenv; do
             if "$env_cmd" --default-signal=INT true 2>/dev/null; then
-                exec "$env_cmd" --default-signal=INT sh -c 'exec "$@"' metrolist-launch "$DIR/Metrolist.bin" "$@"
+                exec "$env_cmd" --default-signal=INT sh -c 'exec "$@"' aurawave-launch "$DIR/AuraWave.bin" "$@"
             fi
         done
         trap - INT
-        exec "$DIR/Metrolist.bin" "$@"
+        exec "$DIR/AuraWave.bin" "$@"
     ) &
     child=$!
     trap 'kill -TERM "$child" 2>/dev/null; wait "$child"; exit 143' TERM
@@ -352,23 +352,23 @@ if [ "$has_wayland" = "1" ] && [ "${METROLIST_USE_WAYLAND:-}" != "0" ] &&
     status=$?
     case "$status" in 129|130|137|143) exit "$status" ;; esac
     if [ "$status" -ne 0 ] && [ -s "$attempt_file" ]; then
-        printf '%s\n' 'Metrolist Wayland failed, retrying with XWayland' >&2
-        export METROLIST_WAYLAND_FALLBACK="${METROLIST_USE_WAYLAND-}"
-        export METROLIST_USE_WAYLAND=0 GDK_BACKEND=x11
+        printf '%s\n' 'AuraWave Wayland failed, retrying with XWayland' >&2
+        export AURAWAVE_WAYLAND_FALLBACK="${AURAWAVE_USE_WAYLAND-}"
+        export AURAWAVE_USE_WAYLAND=0 GDK_BACKEND=x11
         export GDK_GL="${GDK_GL:-disable}"
-        unset METROLIST_WAYLAND_SUPERVISOR_PID METROLIST_WAYLAND_ATTEMPT_FILE
+        unset AURAWAVE_WAYLAND_SUPERVISOR_PID AURAWAVE_WAYLAND_ATTEMPT_FILE
         rm -f -- "$attempt_file"
         trap - EXIT TERM INT HUP
-        exec "$DIR/Metrolist.bin" "$@"
+        exec "$DIR/AuraWave.bin" "$@"
     fi
     exit "$status"
 fi
 # Without X11 nothing can replace Wayland, so a helper shows a message if the app dies while opening its window.
 # The app keeps this process ID, because Flatpak permissions name its tray item by PID.
-if [ "$has_wayland" = "1" ] && [ "${METROLIST_USE_WAYLAND:-}" != "0" ] && [ "${METROLIST_USE_WAKEFIELD:-}" != "0" ]; then
-    status_pipe="$(mktemp -u "${TMPDIR:-/tmp}/metrolist-window.XXXXXX")"
+if [ "$has_wayland" = "1" ] && [ "${AURAWAVE_USE_WAYLAND:-}" != "0" ] && [ "${AURAWAVE_USE_WAKEFIELD:-}" != "0" ]; then
+    status_pipe="$(mktemp -u "${TMPDIR:-/tmp}/aurawave-window.XXXXXX")"
     if mkfifo -m 600 "$status_pipe" 2>/dev/null; then
-        export METROLIST_WAYLAND_STATUS_PIPE="$status_pipe"
+        export AURAWAVE_WAYLAND_STATUS_PIPE="$status_pipe"
         exec 9<>"$status_pipe"
         (
             exec 8<"$status_pipe" 9>&-
@@ -379,13 +379,13 @@ if [ "$has_wayland" = "1" ] && [ "${METROLIST_USE_WAYLAND:-}" != "0" ] && [ "${M
             done
             rm -f -- "$status_pipe"
             [ "$state" = opening ] || exit 0
-            unset METROLIST_WAYLAND_STATUS_PIPE
+            unset AURAWAVE_WAYLAND_STATUS_PIPE
             export GDK_BACKEND=wayland
-            exec "$DIR/Metrolist.bin" --wayland-failed </dev/null 8<&-
+            exec "$DIR/AuraWave.bin" --wayland-failed </dev/null 8<&-
         ) &
     fi
 fi
-exec "$DIR/Metrolist.bin" "$@"
+exec "$DIR/AuraWave.bin" "$@"
                 """.trimIndent(),
         )
         launcher.setExecutable(true, false)
@@ -418,16 +418,16 @@ fun registerWindowsPortableArchive(
                 val manifest =
                     mapOf(
                         "schema" to 1,
-                        "appId" to "com.metrolist.desktop",
+                        "appId" to "com.aurawave.desktop",
                         "version" to manifestVersion,
                         "platform" to "windows",
                         "architecture" to manifestArchitecture,
-                        "launcher" to "Metrolist.exe",
+                        "launcher" to "AuraWave.exe",
                     )
                 output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n")
             }
         }
-    val appDir = layout.buildDirectory.dir("compose/binaries/$appDirectory/app/Metrolist")
+    val appDir = layout.buildDirectory.dir("compose/binaries/$appDirectory/app/AuraWave")
     tasks.register<Zip>(taskName) {
         group = "distribution"
         description = "Assembles the $buildType portable Windows ZIP."
@@ -456,13 +456,13 @@ fun registerWindowsPortableArchive(
                 throw GradleException("$taskName can only run on Windows")
             }
             val directory = appDir.get().asFile
-            if (!directory.isDirectory || !directory.resolve("Metrolist.exe").isFile) {
+            if (!directory.isDirectory || !directory.resolve("AuraWave.exe").isFile) {
                 throw GradleException("Windows application directory is incomplete at ${directory.absolutePath}")
             }
             val requiredLoginHelperResources =
                 setOf(
-                    "metro-wv2-helper.exe",
-                    "metro-wv2-helper.exe.sha256",
+                    "aura-wv2-helper.exe",
+                    "aura-wv2-helper.exe.sha256",
                 )
             val packagedFiles =
                 directory
@@ -485,7 +485,7 @@ registerWindowsPortableArchive(
     buildType = "Release",
     distributableTask = "createReleaseDistributable",
     appDirectory = "main-release",
-    archiveName = "Metrolist-Desktop-Windows.zip",
+    archiveName = "AuraWave-Desktop-Windows.zip",
 )
 
 registerWindowsPortableArchive(
@@ -493,5 +493,5 @@ registerWindowsPortableArchive(
     buildType = "Debug",
     distributableTask = "createDistributable",
     appDirectory = "main",
-    archiveName = "Metrolist-Desktop-Windows-Debug.zip",
+    archiveName = "AuraWave-Desktop-Windows-Debug.zip",
 )

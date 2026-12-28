@@ -1,8 +1,8 @@
 ---
 name: full-send
 description: >
-  Invoke when working in the Metrolist or innertubex repository
-  (MetrolistGroup/Metrolist or MetrolistGroup/innertubex) and the user says
+  Invoke when working in the AuraWave or innertubex repository
+  (smukulsaini369090-hub/AuraWave or AuraWave/innertubex) and the user says
   "full-send" or "full send".
 ---
 
@@ -10,7 +10,7 @@ description: >
 
 **Carry the task to a merged PR without asking. Stop only where this skill says to.**
 
-Run only when `origin` is `MetrolistGroup/Metrolist` or `MetrolistGroup/innertubex`, compared case-insensitively. Refuse anywhere else, including `Metrolist-KMP`. Read the repository's `AGENTS.md` first. In `Metrolist`, also read `docs/checks.md` and the rejected features list.
+Run only when `origin` is `smukulsaini369090-hub/AuraWave` or `AuraWave/innertubex`, compared case-insensitively. Refuse anywhere else, including `AuraWave-KMP`. Read the repository's `AGENTS.md` first. In `AuraWave`, also read `docs/checks.md` and the rejected features list.
 
 ## Start
 
@@ -20,12 +20,12 @@ In the worktree, read the issue, link it with `link_issue`, and search open and 
 
 ## Implement
 
-In `Metrolist`, never hardcode UI strings, never bump `appVersion`, and add tests only where its `Tests` section allows. In `innertubex`, keep Android and desktop JVM in parity, never log secrets, and run `./gradlew desktopApiDump` only for an intended public API change. Format, then run the checks for each platform you touched.
+In `AuraWave`, never hardcode UI strings, never bump `appVersion`, and add tests only where its `Tests` section allows. In `innertubex`, keep Android and desktop JVM in parity, never log secrets, and run `./gradlew desktopApiDump` only for an intended public API change. Format, then run the checks for each platform you touched.
 
 ```bash
-# Metrolist Android
+# AuraWave Android
 ./gradlew :androidApp:assembleDebug :androidApp:lintDebug :androidApp:testDebugUnitTest :shared:testAndroidHostTest :androidApp:ktlintCheck
-# Metrolist desktop and shared
+# AuraWave desktop and shared
 ./gradlew :desktopApp:build :shared:desktopTest :shared:ktlintCheck :listenTogetherProto:ktlintCheck
 # innertubex
 ./gradlew ktlintFormat && ./gradlew allTests ktlintCheck apiCheck assemble publishToMavenLocal
@@ -43,7 +43,7 @@ Open the PR against `main`, ready for review and never as a draft, then link it 
 
 ## CI and review
 
-After every push, approve waiting workflow runs with the `approve-workflows` PR action. In `Metrolist`, run `gh workflow run ci.yml --ref <branch>` when no `ci.yml` run exists for the head commit.
+After every push, approve waiting workflow runs with the `approve-workflows` PR action. In `AuraWave`, run `gh workflow run ci.yml --ref <branch>` when no `ci.yml` run exists for the head commit.
 
 In T3 Code, watch the PR with `watch_pull_request`, schedule a wake 15 minutes after each push with `schedule_task` because a bot that never starts sends no event, and end your turn.
 

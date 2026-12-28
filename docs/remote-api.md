@@ -2,7 +2,7 @@
 
 Android and desktop can expose a local HTTP API so scripts and AI assistants can control playback, the queue, the library, downloads and a few settings. The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is an optional adapter on top of the same operations. Both are off by default and live in Integrations > Remote API. iOS does not offer them.
 
-The server runs inside the app process while the main UI exists, so it stops when Metrolist is closed. To reach the API from another device, use your own network, VPN or SSH tunnel.
+The server runs inside the app process while the main UI exists, so it stops when AuraWave is closed. To reach the API from another device, use your own network, VPN or SSH tunnel.
 
 ## Structure
 
@@ -82,15 +82,15 @@ Lists take `offset` and `limit` and answer with `next_offset` until the last pag
 
 The queue operations use entry IDs, because the same song can be in the queue twice. Read the queue again after it was replaced or the app was restarted. `add_to_queue` with `end` works like Add to queue in the app: with the setting `add_to_queue_before_upcoming` on, which is the default, the songs come before the upcoming ones that were not added by hand. A Listen Together guest cannot change the queue; the room host controls it.
 
-Likes, saved albums and followed artists also change on YouTube Music while an account is signed in. Metrolist sends likes in the background, so `like_songs` does not wait for YouTube Music.
+Likes, saved albums and followed artists also change on YouTube Music while an account is signed in. AuraWave sends likes in the background, so `like_songs` does not wait for YouTube Music.
 
 `SettingOperations` lists the settings by hand. Add only settings that take effect when their property is set, and never accounts, credentials, paths, addresses, proxy settings or the settings of the remote API.
 
 Creating, editing or deleting a synced playlist requires YouTube Music sign-in and also changes it on YouTube Music. Local playlists work while signed out.
 
-`remove_from_playlist` removes all the songs in one edit and returns `removed_video_ids`, plus `missing_video_ids` for songs that were not in the playlist. If YouTube Music does not confirm an edit, the request fails and Metrolist keeps its copy. Retrying `rename_playlist`, `remove_from_playlist` or `delete_playlist` is safe.
+`remove_from_playlist` removes all the songs in one edit and returns `removed_video_ids`, plus `missing_video_ids` for songs that were not in the playlist. If YouTube Music does not confirm an edit, the request fails and AuraWave keeps its copy. Retrying `rename_playlist`, `remove_from_playlist` or `delete_playlist` is safe.
 
-`remove_from_playlist`, `delete_playlist`, `clear_queue` and `remove_downloads` cannot be undone through the API. `GET /api/v1/operations` marks them with `"destructive": true`, and the MCP adapter sends the `destructiveHint` and `readOnlyHint` tool annotations, so clients can ask before running them. Metrolist does not ask itself: any client with a token can run every operation.
+`remove_from_playlist`, `delete_playlist`, `clear_queue` and `remove_downloads` cannot be undone through the API. `GET /api/v1/operations` marks them with `"destructive": true`, and the MCP adapter sends the `destructiveHint` and `readOnlyHint` tool annotations, so clients can ask before running them. AuraWave does not ask itself: any client with a token can run every operation.
 
 `create_playlist` and `add_to_playlist` accept a `tracks` array, playlist `text` (`Artist - Title` lines, CSV, M3U, JSON), or both. Supply a `video_id` to request a particular YouTube recording. For a search, give the `title` and include `artist`, `album` and `duration_seconds` when available. Duration is a non-negative integer in seconds. Zero, null and an omitted duration all mean unknown. The legacy sentinel `-1` also means unknown. The optional `custom_title` sets a display name after matching.
 
@@ -109,7 +109,7 @@ If no songs matched, the error includes the track arrays and no new playlist is 
 With the adapter on, `POST /mcp` speaks Streamable HTTP: each JSON-RPC request gets a JSON body, notifications get `202 Accepted`, and other methods get `405`. Supported protocol versions are `2025-06-18`, `2025-03-26` and `2024-11-05`. An unsupported `MCP-Protocol-Version` header returns `400` before the server runs the operation. The tools are the operations above. Clients use the same tokens.
 
 ```sh
-claude mcp add --transport http metrolist http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http aurawave http://127.0.0.1:8765/mcp --header "Authorization: Bearer <token>"
 ```
 
 Tool descriptions and errors are protocol text for the client and are not localized.

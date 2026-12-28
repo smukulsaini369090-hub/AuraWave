@@ -1,19 +1,19 @@
-package com.metrolist.desktop.experiment
+package com.aurawave.desktop.experiment
 
-import com.metrolist.desktop.state.playback.PlayerState
-import com.metrolist.desktop.utils.DesktopUrlHandler
-import com.metrolist.shared.model.SongItem
+import com.aurawave.desktop.state.playback.PlayerState
+import com.aurawave.desktop.utils.DesktopUrlHandler
+import com.aurawave.shared.model.SongItem
 import java.io.File
 import kotlin.concurrent.thread
-import com.metrolist.desktop.main as desktopMain
+import com.aurawave.desktop.main as desktopMain
 
 fun main(args: Array<String>) {
     System.getProperties().putIfAbsent("skiko.gpu.resourceCacheLimit", "32m")
     System.getProperties().putIfAbsent("kotlinx.coroutines.scheduler.core.pool.size", "4")
     System.getProperties().putIfAbsent("kotlinx.coroutines.io.parallelism", "8")
-    val media = System.getProperty("metrolist.experiment.media")
+    val media = System.getProperty("aurawave.experiment.media")
     if (media != null) {
-        val trigger = File(requireNotNull(System.getProperty("metrolist.experiment.trigger")))
+        val trigger = File(requireNotNull(System.getProperty("aurawave.experiment.trigger")))
         thread(name = "native-image-playback-probe", isDaemon = true) {
             try {
                 while (!trigger.isFile) Thread.sleep(50)

@@ -37,8 +37,8 @@ def main():
     xcconfig_path = repository / "iosApp/Configuration/Config.xcconfig"
     xcconfig = xcconfig_path.read_text()
     inherited_settings = {
-        "PRODUCT_NAME": "Metrolist",
-        "PRODUCT_BUNDLE_IDENTIFIER": "com.metrolist.MetrolistApp",
+        "PRODUCT_NAME": "AuraWave",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.aurawave.AuraWaveApp",
         "CODE_SIGN_ENTITLEMENTS": "Configuration/iosApp.entitlements",
         "SWIFT_VERSION": "5.9",
         "IPHONEOS_DEPLOYMENT_TARGET": "15.0",
@@ -49,14 +49,14 @@ def main():
     framework_phase = xcode_project.split('name = "Compile Kotlin Multiplatform Framework";', 1)[1].split("/* End PBXShellScriptBuildPhase section */", 1)[0]
     assert "./gradlew :shared:embedAndSignAppleFrameworkForXcode" in framework_phase
     assert "bash scripts/ios_version.sh" in framework_phase
-    assert '"$(DERIVED_FILE_DIR)/MetrolistVersion.h"' in framework_phase
+    assert '"$(DERIVED_FILE_DIR)/AuraWaveVersion.h"' in framework_phase
     assert "INFOPLIST_PREPROCESS = YES" in xcconfig
-    assert "INFOPLIST_PREFIX_HEADER = $(DERIVED_FILE_DIR)/MetrolistVersion.h" in xcconfig
+    assert "INFOPLIST_PREFIX_HEADER = $(DERIVED_FILE_DIR)/AuraWaveVersion.h" in xcconfig
     for setting, value in inherited_settings.items():
         assert f"{setting} = {value}" in xcconfig, setting
         assert f"{setting} =" not in xcode_project, setting
     entitlements = plistlib.loads((repository / "iosApp/Configuration/iosApp.entitlements").read_bytes())
-    assert entitlements["com.apple.developer.associated-domains"] == ["applinks:metrolist.cc"]
+    assert entitlements["com.apple.developer.associated-domains"] == ["applinks:aurawave.app"]
     build_script = (repository / "scripts/build_ios.sh").read_text()
     for check in ("CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion", "lipo", "vtool", "unzip -tq"):
         assert check in build_script, f"IPA check missing: {check}"
@@ -64,7 +64,7 @@ def main():
     reusable = (repository / ".github/workflows/reusable-ios-build.yml").read_text()
     reusable_purged = "\n".join(line for line in reusable.splitlines() if not line.lstrip().startswith("#"))
     assert 'if: inputs.staging-release-tag != \'\'' in reusable_purged
-    assert 'gh release upload "$STAGING_RELEASE_TAG" dist/Metrolist.ipa' in reusable_purged
+    assert 'gh release upload "$STAGING_RELEASE_TAG" dist/AuraWave.ipa' in reusable_purged
     assert "if: inputs.build-ipa || inputs.upload-artifact || inputs.staging-release-tag != ''" in reusable_purged
     assert "Build iOS Simulator" not in reusable_purged
     test_job = reusable_purged.split("  build-ios:\n", 1)[1].split("  package-ios:\n", 1)[0]
@@ -131,7 +131,7 @@ def main():
             (root / "gradle.properties").write_text(f"appVersion={version}\n")
             header = root / "version.h"
             subprocess.run(["bash", str(root / "scripts/ios_version.sh"), str(header)], env=env, check=True)
-            assert header.read_text() == "#define METROLIST_VERSION 14.0.0\n"
+            assert header.read_text() == "#define AURAWAVE_VERSION 14.0.0\n"
             plist = subprocess.run(
                 ["cpp", "-P", "-traditional-cpp", "-include", str(header),
                  str(repository / "iosApp/Configuration/Info.plist")],
@@ -159,7 +159,7 @@ def main():
         (root / "gradle.properties").write_text("appVersion=15.0.0\n")
         override_env = dict(env, ORG_GRADLE_PROJECT_appVersion="14.0.0+abcdef0")
         subprocess.run(["bash", str(root / "scripts/ios_version.sh"), str(header)], env=override_env, check=True)
-        assert header.read_text() == "#define METROLIST_VERSION 14.0.0\n"
+        assert header.read_text() == "#define AURAWAVE_VERSION 14.0.0\n"
         result = subprocess.run(["bash", str(script), "--ipa"], env=override_env, capture_output=True, text=True)
         assert result.returncode == 77, (result.stdout, result.stderr)
         args = args_file.read_text().splitlines()

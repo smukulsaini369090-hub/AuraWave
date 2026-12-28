@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AuraWave
+Comment=Stream and manage your YouTube Music library
+Exec=aurawave %u
+Icon=com.aurawave.desktop
+Terminal=false
+Categories=AudioVideo;Player;Music;
+StartupWMClass=com.aurawave.desktop
+Keywords=music;player;youtube;streaming;
+MimeType=x-scheme-handler/aurawave;x-scheme-handler/aurawave-auth;

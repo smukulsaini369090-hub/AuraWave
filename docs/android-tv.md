@@ -20,7 +20,7 @@ The remote only reaches what can take focus, and the user can only follow it whe
 - Use `PointerSelectionContainer` instead of `SelectionContainer`, which is an invisible stop for the remote.
 - Turn pull-to-refresh off on TV. Focus scrolling pulls the indicator out and nothing releases it.
 
-`TvNavigationFocus` wraps every page. It focuses the page when it opens and restores the opened item on Back. In `MetrolistApp`, Up and Down never enter the navigation rail from a page. Left does.
+`TvNavigationFocus` wraps every page. It focuses the page when it opens and restores the opened item on Back. In `AuraWaveApp`, Up and Down never enter the navigation rail from a page. Left does.
 
 ## Checking a change
 

@@ -37,7 +37,7 @@ class ReleaseWorkflowsTest(unittest.TestCase):
             self.assertIn('path: ~/.nuget/packages', cache)
             self.assertIn('runner.os', cache)
             self.assertIn('runner.arch', cache)
-            self.assertIn("hashFiles('metro-wv2-helper/global.json', 'metro-wv2-helper/**/*.csproj')", cache)
+            self.assertIn("hashFiles('aura-wv2-helper/global.json', 'aura-wv2-helper/**/*.csproj')", cache)
             self.assertNotIn('restore-keys:', cache)
         self.assertIn('dotnet run --project tests/LoginCompletion.Tests.csproj', text)
 

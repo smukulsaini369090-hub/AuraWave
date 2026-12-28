@@ -79,7 +79,7 @@
     </queries>
 
     <application
-        android:name="com.metrolist.android.App"
+        android:name="com.aurawave.android.App"
         android:appCategory="audio"
         android:banner="@mipmap/tv_banner"
         android:icon="@mipmap/ic_launcher"
@@ -92,7 +92,7 @@
         android:enableOnBackInvokedCallback="true"
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="tiramisu"
-        android:theme="@style/Theme.Metrolist.Starting">
+        android:theme="@style/Theme.AuraWave.Starting">
         <!-- Android Auto also loads the templated media UI; Android Automotive OS keeps the media browser. -->
         <meta-data
             android:name="com.google.android.gms.car.application"
@@ -105,7 +105,7 @@
             android:resource="@drawable/ic_launcher_monochrome" />
         <!-- Media clients need exported artwork URIs; the provider checks callers and serves only approved artwork. -->
         <provider
-            android:name="com.metrolist.android.playback.MediaArtworkProvider"
+            android:name="com.aurawave.android.playback.MediaArtworkProvider"
             android:authorities="${applicationId}.media-artwork"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
@@ -123,7 +123,7 @@
             android:resource="@xml/automotive_app_desc" />
 
         <activity
-            android:name="com.metrolist.android.MainActivity"
+            android:name="com.aurawave.android.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
@@ -134,12 +134,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
-                <action android:name="com.metrolist.music.action.SEARCH" />
+                <action android:name="com.aurawave.music.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
             <intent-filter>
-                <action android:name="com.metrolist.music.action.LIBRARY" />
+                <action android:name="com.aurawave.music.action.LIBRARY" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
@@ -158,7 +158,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="metrolist.cc" />
+                <data android:host="aurawave.app" />
                 <data android:pathPrefix="/listen" />
                 <data android:pathPrefix="/party" />
                 <data android:pathPrefix="/watch" />
@@ -173,7 +173,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="metrolist" android:host="listen-together" />
+                <data android:scheme="aurawave" android:host="listen-together" />
             </intent-filter>
 
             <intent-filter android:autoVerify="true">
@@ -217,14 +217,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="vnd.youtube" />
                 <data android:scheme="vnd.youtube.launch" />
-                <data android:scheme="metrolist" />
+                <data android:scheme="aurawave" />
             </intent-filter>
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="metrolist-auth" />
+                <data android:scheme="aurawave-auth" />
                 <data android:host="discord" />
                 <data android:pathPrefix="/callback" />
             </intent-filter>
@@ -280,7 +280,7 @@
         </activity>
 
         <activity
-            android:name="com.metrolist.android.backup.RestoreRestartActivity"
+            android:name="com.aurawave.android.backup.RestoreRestartActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:finishOnTaskLaunch="true"
@@ -297,7 +297,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="${appLabel}"
-            android:targetActivity="com.metrolist.android.MainActivity">
+            android:targetActivity="com.aurawave.android.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -310,29 +310,29 @@
         </activity-alias>
 
         <service
-            android:name="com.metrolist.shared.youtube.playback.MetrolistPoTokenService"
+            android:name="com.aurawave.shared.youtube.playback.AuraWavePoTokenService"
             android:exported="false"
             android:process=":potoken" />
 
-        <!-- Replaced by MetrolistPoTokenService. -->
+        <!-- Replaced by AuraWavePoTokenService. -->
         <service
             android:name="com.metrolist.innertubex.extraction.potoken.WebViewPoTokenService"
             tools:node="remove" />
 
         <service
-            android:name="com.metrolist.android.playlistimport.AndroidPlaylistImportService"
+            android:name="com.aurawave.android.playlistimport.AndroidPlaylistImportService"
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
         <service
-            android:name="com.metrolist.android.playback.DownloadService"
+            android:name="com.aurawave.android.playback.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
         <service
-            android:name="com.metrolist.android.playback.MusicService"
+            android:name="com.aurawave.android.playback.MusicService"
             android:enabled="true"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
@@ -345,7 +345,7 @@
 
         <!-- Only the system binds this, and it may bind services that are not exported. -->
         <service
-            android:name="com.metrolist.android.deviceconnect.DeviceConnectMediaRouteService"
+            android:name="com.aurawave.android.deviceconnect.DeviceConnectMediaRouteService"
             android:exported="false"
             tools:targetApi="r">
             <intent-filter>
@@ -355,7 +355,7 @@
         </service>
 
         <service
-            android:name="com.metrolist.android.car.MetrolistCarAppService"
+            android:name="com.aurawave.android.car.AuraWaveCarAppService"
             android:exported="true"
             tools:ignore="ExportedService">
             <intent-filter>
@@ -365,15 +365,15 @@
         </service>
 
         <receiver
-            android:name="com.metrolist.android.listentogether.ListenTogetherNotificationReceiver"
+            android:name="com.aurawave.android.listentogether.ListenTogetherNotificationReceiver"
             android:exported="false" />
 
         <receiver
-            android:name="com.metrolist.android.playback.DownloadNotificationReceiver"
+            android:name="com.aurawave.android.playback.DownloadNotificationReceiver"
             android:exported="false" />
 
         <receiver
-            android:name="com.metrolist.android.widget.MusicWidgetReceiver"
+            android:name="com.aurawave.android.widget.MusicWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_music_player">
             <intent-filter>
@@ -386,7 +386,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.android.widget.ExpressiveWidgetReceiver"
+            android:name="com.aurawave.android.widget.ExpressiveWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_expressive_player">
             <intent-filter>
@@ -399,7 +399,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.android.widget.PlaylistWidgetReceiver"
+            android:name="com.aurawave.android.widget.PlaylistWidgetReceiver"
             android:exported="true"
             android:label="@string/playlists">
             <intent-filter>
@@ -412,7 +412,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.android.widget.TurntableWidgetReceiver"
+            android:name="com.aurawave.android.widget.TurntableWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_turntable">
             <intent-filter>
@@ -425,7 +425,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.android.widget.RecognizerWidgetReceiver"
+            android:name="com.aurawave.android.widget.RecognizerWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_recognizer_name">
             <intent-filter>
@@ -438,12 +438,12 @@
         </receiver>
 
         <service
-            android:name="com.metrolist.android.recognition.RecognitionWidgetService"
+            android:name="com.aurawave.android.recognition.RecognitionWidgetService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection" />
 
         <activity
-            android:name="com.metrolist.android.recognition.RecognitionLaunchActivity"
+            android:name="com.aurawave.android.recognition.RecognitionLaunchActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
@@ -451,7 +451,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
-            android:name="com.metrolist.android.quicksettings.MusicRecognizerTileService"
+            android:name="com.aurawave.android.quicksettings.MusicRecognizerTileService"
             android:exported="true"
             android:icon="@drawable/ic_widget_mic"
             android:label="@string/recognize_music"
@@ -465,14 +465,14 @@
         </service>
 
         <receiver
-            android:name="com.metrolist.android.widget.WidgetActionReceiver"
+            android:name="com.aurawave.android.widget.WidgetActionReceiver"
             android:exported="false" />
 
         <activity
             android:name=".ui.screens.CrashActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@style/Theme.Metrolist"
+            android:theme="@style/Theme.AuraWave"
             android:process=":crash" />
 
         <activity
@@ -483,7 +483,7 @@
             android:theme="@android:style/Theme.NoDisplay"
             android:process=":crash">
             <intent-filter>
-                <action android:name="com.metrolist.music.action.CRASH_LOGS" />
+                <action android:name="com.aurawave.music.action.CRASH_LOGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

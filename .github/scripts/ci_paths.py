@@ -51,12 +51,12 @@ def classify(paths):
             "scripts/build_ios.sh", "scripts/test_build_ios.py", "scripts/ios_version.sh",
         ):
             selected.update(("ios", "repository"))
-        elif path.startswith(("desktopApp/", "metro-wv2-helper/", "shared/src/desktop")) or path.startswith((
+        elif path.startswith(("desktopApp/", "aura-wv2-helper/", "shared/src/desktop")) or path.startswith((
             "scripts/ffmpeg/", "scripts/desktop-native-image/", "scripts/graalvm-pins.json", "scripts/build_appimage", "scripts/test_build_appimage", "scripts/build_linux_webview",
             "scripts/build_windows_", "scripts/desktop_smoke", "scripts/test_desktop_smoke", "scripts/test_dmg_packaging",
         )) or path == "scripts/gen_icons.py":
             selected.update(("desktop", "repository"))
-        elif path.startswith(("shared/src/jvmShared", "shared/src/jvmTest", "listenTogetherProto/", "metroproto")):
+        elif path.startswith(("shared/src/jvmShared", "shared/src/jvmTest", "listenTogetherProto/", "auraproto")):
             selected.update(("android", "desktop"))
         elif path.startswith("aur/"):
             selected.add("repository")

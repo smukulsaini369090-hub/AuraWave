@@ -3,21 +3,21 @@
   "entity": {
     "type": "group",
     "role": "maintainer",
-    "name": "MetrolistGroup",
-    "email": "contact@metrolist.cc",
-    "description": "We develop and maintain Metrolist. Donations go directly to the maintainer you choose.",
+    "name": "AuraWave",
+    "email": "contact@aurawave.app",
+    "description": "We develop and maintain AuraWave. Donations go directly to the maintainer you choose.",
     "webpageUrl": {
-      "url": "https://github.com/MetrolistGroup"
+      "url": "https://github.com/AuraWave"
     }
   },
   "projects": [
     {
-      "guid": "metrolist",
-      "name": "Metrolist",
-      "description": "Metrolist is a free, open-source YouTube Music client for Android, iOS and desktop.",
+      "guid": "aurawave",
+      "name": "AuraWave",
+      "description": "AuraWave is a free, open-source YouTube Music client for Android, iOS and desktop.",
       "webpageUrl": {
-        "url": "https://metrolist.cc/",
-        "wellKnown": "https://metrolist.cc/.well-known/funding-manifest-urls"
+        "url": "https://aurawave.app/",
+        "wellKnown": "https://aurawave.app/.well-known/funding-manifest-urls"
       },
       "repositoryUrl": {
         "url": "https://github.com/MetrolistGroup/Metrolist"

@@ -1,7 +1,7 @@
 ---
 name: changelog
 description: >
-  Write Metrolist release notes: the docs/changelog.md entry used for GitHub,
+  Write AuraWave release notes: the docs/changelog.md entry used for GitHub,
   Discord and Telegram, and the fastlane changelog used by F-Droid and
   IzzyOnDroid. Use when preparing a release or asked for a changelog.
 ---

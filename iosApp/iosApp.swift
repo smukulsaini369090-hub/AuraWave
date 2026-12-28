@@ -1,5 +1,5 @@
 /*
- * Metrolist Project (C) 2026
+ * AuraWave Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  */
 
@@ -15,7 +15,7 @@ import UIKit
 import WidgetKit
 
 @main
-struct MetrolistApp: App {
+struct AuraWaveApp: App {
     @UIApplicationDelegateAdaptor(AutomaticBackupAppDelegate.self) private var appDelegate
 
     init() {
@@ -34,12 +34,12 @@ struct MetrolistApp: App {
         }
         if UserDefaults.standard.object(forKey: "iosOnboardingComplete") == nil {
             let existingDatabase = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-                .first?.appendingPathComponent("metrolist/metrolist.db")
+                .first?.appendingPathComponent("aurawave/aurawave.db")
             let isUpgrade = existingDatabase.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             UserDefaults.standard.set(isUpgrade, forKey: "iosOnboardingComplete")
         }
         if !IosCrashRecovery.shared.hasPendingReport {
-            MetrolistPlatform.shared.initialize()
+            AuraWavePlatform.shared.initialize()
         }
         if UserDefaults.standard.bool(forKey: "sentryEnabled") {
             startSentryReporting()
@@ -66,8 +66,8 @@ struct MetrolistApp: App {
 }
 
 private final class AutomaticBackupAppDelegate: NSObject, UIApplicationDelegate {
-    private static let taskIdentifier = "com.metrolist.automatic-backup"
-    private let settingsChanged = Notification.Name("com.metrolist.automaticBackupSettingsChanged")
+    private static let taskIdentifier = "com.aurawave.automatic-backup"
+    private let settingsChanged = Notification.Name("com.aurawave.automaticBackupSettingsChanged")
     private var sentryConsentObserver: SentryConsentObserver?
 
     func application(
@@ -184,13 +184,13 @@ private struct AppHostView: View {
         ComposeView()
             .ignoresSafeArea()
             .statusBarHidden(statusBarHidden)
-            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("com.metrolist.statusBarVisibilityChanged"))) { notification in
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("com.aurawave.statusBarVisibilityChanged"))) { notification in
                 statusBarHidden = (notification.object as? NSNumber)?.boolValue ?? false
             }
             .onOpenURL { url in
                 // The recognizer widget opens this link because recording needs the app in the foreground.
                 // Links from anywhere else only open the app.
-                if url.scheme == "metrolist", url.host == "recognize" {
+                if url.scheme == "aurawave", url.host == "recognize" {
                     guard IosWidgets.shared.isRecognizeLink(url: url.absoluteString) else { return }
                     IosRecognitionWidget.shared.showListening()
                     Task {
@@ -219,7 +219,7 @@ private func startSentryReporting() {
         options.tracesSampleRate = 0.0
         options.failedRequestTargets = [
             try? NSRegularExpression(
-                pattern: #"^https://(?:(?:[a-z0-9-]+\.)*metrolist\.cc|metroserverx\.meowery\.eu)(?::443)?(?:[/?#]|$)"#,
+                pattern: #"^https://(?:(?:[a-z0-9-]+\.)*aurawave\.cc|metroserverx\.meowery\.eu)(?::443)?(?:[/?#]|$)"#,
                 options: .caseInsensitive
             )
         ].compactMap { $0 }

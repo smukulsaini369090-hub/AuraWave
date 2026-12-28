@@ -18,7 +18,7 @@
 -dontwarn kotlin.reflect.jvm.ReflectJvmMapping
 
 # ScrobbleManager uses coroutine lambdas that R8 may strip as unreachable.
--keep class com.metrolist.shared.scrobble.ScrobbleManager$** { *; }
+-keep class com.aurawave.shared.scrobble.ScrobbleManager$** { *; }
 
 # PrivilegedInstaller reaches Shizuku's private newProcess through reflection.
 -keepclassmembers class rikka.shizuku.Shizuku {
@@ -33,10 +33,10 @@
 -keep,allowshrinking,allowobfuscation class okhttp3.internal.idn.** { *; }
 
 # Preserve kotlinx.serialization DTOs and companion serializers inside the lossless/ISRC audio engine.
--keep,includedescriptorclasses class com.metrolist.shared.audio.** { *; }
--keepclassmembers class com.metrolist.shared.audio.** {
+-keep,includedescriptorclasses class com.aurawave.shared.audio.** { *; }
+-keepclassmembers class com.aurawave.shared.audio.** {
     *** Companion;
 }
--keepclasseswithmembers class com.metrolist.shared.audio.** {
+-keepclasseswithmembers class com.aurawave.shared.audio.** {
     kotlinx.serialization.KSerializer serializer(...);
 }

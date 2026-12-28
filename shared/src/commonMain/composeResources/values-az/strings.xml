@@ -2,8 +2,8 @@
 <!-- Upstream InnerTune strings -->
 <!-- Do not add new features here -->
 <!-- Try to re-use strings here, but be careful on its usage e.g. verb vs noun -->
-<!-- "InnerTune" is replaced with "Metrolist" -->
-<!-- Imported from the official Metrolist Android translations. --><!-- Source revision: 6ee482cbe3a076092436a3cb1b53571ffead3097 --><!-- See docs/translation-attribution.md for credits and licensing. --><resources xmlns:tools="http://schemas.android.com/tools">
+<!-- "InnerTune" is replaced with "AuraWave" -->
+<!-- Imported from the official AuraWave Android translations. --><!-- Source revision: 6ee482cbe3a076092436a3cb1b53571ffead3097 --><!-- See docs/translation-attribution.md for credits and licensing. --><resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Bottom navigation -->
     <!-- Top bar -->
     <!-- Home -->
@@ -34,7 +34,7 @@
     <!-- Settings Screen -->
     <string name="settings_storage_data">Depo və veri</string>
     <string name="settings_updates_title">Güncəlləmələr</string>
-    <string name="settings_updates_available_description">Yeni bir Metrolist güncəlləməsi mövcuddur</string>
+    <string name="settings_updates_available_description">Yeni bir AuraWave güncəlləməsi mövcuddur</string>
     <string name="devtools_render_backend_software">Yazılım</string>
     <string name="settings_search_placeholder">Ayarlarda axtar</string>
     <string name="settings_search_no_results">Heç bir ayar tapılmadı</string>
@@ -70,7 +70,7 @@
     <string name="updates_check">Güncəlləmələri yoxla</string>
     <string name="updates_checking">Güncəlləmələri yoxlanılır…</string>
     <string name="updates_error">Güncəlləmələr yoxlanıla bilmədi</string>
-    <string name="updates_status_current">Metrolist %1$s versiyasına güncəlləndi</string>
+    <string name="updates_status_current">AuraWave %1$s versiyasına güncəlləndi</string>
     <string name="updates_auto_check">Güncəlləmələri avtomatik yoxla</string>
     <string name="updates_notifications">Güncəlləmə bildirişləri</string>
     <string name="updates_last_check">Son uğurlu güncəlləmə yoxlanışı</string>
@@ -79,7 +79,7 @@
     <string name="updates_installing_description">Güncəlləmə endirilir və quraşdırılır</string>
     <string name="updates_install_prompt_notification_title">Güncəlləmə quraşdırılmağa hazırdır</string>
     <string name="updates_install_failed_title">Güncəlləmə quraşdırıla bilmədi</string>
-    <string name="updates_install_failed_notification_title">Metrolist güncəlləmə uğursuz oldu</string>
+    <string name="updates_install_failed_notification_title">AuraWave güncəlləmə uğursuz oldu</string>
     <string name="updates_install_failed_notification_text">Güncəlləmə ayrıntılarına baxmaq və yenidən sınamaq üçün toxunun</string>
     <string name="updates_install_status_blocked">Quraşdırma prosesi, sistem və ya cihazın təhlükəsizlik ayarları tərəfindən əngəlləndi.</string>
     <string name="updates_install_status_storage">Gnücəlləməni quraşdırmaq üçün yetərli depo sahəsi yoxdur</string>
@@ -133,7 +133,7 @@
     <string name="onboarding_crash_reports_description">Problemləri tapıb düzəltməyimizə kömək etməsi üçün istəyə bağlı diaqnostika verilərini Sentry vasitəsilə paylaşın. Bunu istənilən vaxt Ayarlarda dəyişdirə bilərsiniz.</string>
     <string name="onboarding_begin_setup">Qurulumu başlat</string>
     <string name="onboarding_finish_description">Qurulum tamamlandı. Dinləməyə başlayın və ya əvvəlcə hesabınızı və verilərinizi gətirin.</string>
-    <string name="onboarding_settings_hint">Metrolist-i özəlləşdirmək üçün sağ üstdəki menyudan Ayarları açın.</string>
+    <string name="onboarding_settings_hint">AuraWave-i özəlləşdirmək üçün sağ üstdəki menyudan Ayarları açın.</string>
     <!-- Discord Rich Presence (Gateway) -->
     <!-- Last.fm Activity -->
     <!-- Shared desktop strings -->

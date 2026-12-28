@@ -160,12 +160,12 @@ abstract class GenerateLauncherAliasesTask : DefaultTask() {
         icon: String,
     ) = """
         <activity-alias
-            android:name="com.metrolist.android.$name"
+            android:name="com.aurawave.android.$name"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/$icon"
             android:label="${'$'}{appLabel}"
-            android:targetActivity="com.metrolist.android.MainActivity">
+            android:targetActivity="com.aurawave.android.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -345,13 +345,13 @@ sentry {
     ignoredFlavors.set(setOf("foss"))
     if (!includeCrashReporting) ignoredBuildTypes.add("release")
     tracingInstrumentation.enabled.set(false)
-    org.set("metrolistgroup")
-    projectName.set("metrolist-kmp")
+    org.set("aurawave")
+    projectName.set("aurawave-kmp")
     authToken.set(sentryAuthToken)
 }
 
 android {
-    namespace = "com.metrolist.android"
+    namespace = "com.aurawave.android"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
@@ -584,7 +584,7 @@ androidComponents {
                         "outputs/apk/" + listOfNotNull(variant.flavorName, variant.buildType).joinToString("/"),
                     ),
                 )
-                resourceRoot.set("assets/composeResources/com.metrolist.shared.generated.resources")
+                resourceRoot.set("assets/composeResources/com.aurawave.shared.generated.resources")
                 beatweaveLicenses.set(
                     rootProject.layout.projectDirectory.dir("shared/src/commonMain/composeResources/files/licenses/beatweave"),
                 )

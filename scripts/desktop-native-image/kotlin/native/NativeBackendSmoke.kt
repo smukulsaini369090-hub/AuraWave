@@ -1,10 +1,10 @@
-package com.metrolist.desktop.nativeimage
+package com.aurawave.desktop.nativeimage
 
-import com.metrolist.desktop.utils.configureDesktopSentry
-import com.metrolist.desktop.utils.isDesktopPlatformSupported
-import com.metrolist.desktop.window.jna.User32Extend
-import com.metrolist.desktop.window.jna.structure.MENUITEMINFO
-import com.metrolist.desktop.window.jna.structure.windowsBuildNumber
+import com.aurawave.desktop.utils.configureDesktopSentry
+import com.aurawave.desktop.utils.isDesktopPlatformSupported
+import com.aurawave.desktop.window.jna.User32Extend
+import com.aurawave.desktop.window.jna.structure.MENUITEMINFO
+import com.aurawave.desktop.window.jna.structure.windowsBuildNumber
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.COM.COMUtils
@@ -49,7 +49,7 @@ private class SerializationProbeType(
 private fun serializationSmoke() {
     val manifest =
         checkNotNull(
-            Thread.currentThread().contextClassLoader.getResourceAsStream("metrolist-serialization-types.tsv"),
+            Thread.currentThread().contextClassLoader.getResourceAsStream("aurawave-serialization-types.tsv"),
         )
     val types = manifest.bufferedReader().use { it.readLines() }
     check(types.isNotEmpty())
@@ -142,7 +142,7 @@ internal fun nativeBackendSmoke() {
     // The packaged executable must pass the same platform gate as the app, including the Windows build check.
     check(isDesktopPlatformSupported()) { "Desktop platform check rejected this system, Windows build $windowsBuildNumber" }
     serializationSmoke()
-    val resources = "composeResources/com.metrolist.shared.generated.resources/files"
+    val resources = "composeResources/com.aurawave.shared.generated.resources/files"
     for (file in listOf(
         "mix/beats.mbm",
         "licenses/beatweave/NOTICE.md",

@@ -20,7 +20,7 @@ val currentOperatingSystem =
     org.gradle.internal.os.OperatingSystem
         .current()
 val isArm64 =
-    providers.gradleProperty("metrolist.desktop.arch").orElse(System.getProperty("os.arch")).get().lowercase().let {
+    providers.gradleProperty("aurawave.desktop.arch").orElse(System.getProperty("os.arch")).get().lowercase().let {
         it.contains("aarch64") || it.contains("arm64")
     }
 val platform =
@@ -88,7 +88,7 @@ abstract class PatchDmgAppearanceTask : DefaultTask() {
     ) {
         val workDir =
             Files
-                .createTempDirectory(dmgFile.parentFile.toPath(), "metrolist-bg-")
+                .createTempDirectory(dmgFile.parentFile.toPath(), "aurawave-bg-")
                 .toFile()
         val rwDmg = File(workDir, "writable.dmg")
         val patchedDmg = File(workDir, "patched.dmg")
@@ -133,7 +133,7 @@ abstract class PatchDmgAppearanceTask : DefaultTask() {
                       set icon size of theViewOptions to 128
                       set background picture of theViewOptions to POSIX file "$bgTiffPath"
                       -- Positions match the artwork blob centres (left app, right Applications).
-                      set position of item "Metrolist.app" of targetDisk to {163, 200}
+                      set position of item "AuraWave.app" of targetDisk to {163, 200}
                       set position of item "Applications" of targetDisk to {497, 189}
                       update targetDisk without registering applications
                       delay 5
@@ -207,7 +207,7 @@ tasks
             it.name == "createReleaseDistributable" ||
             it.name.startsWith("packageRelease")
     }.configureEach {
-        if (providers.gradleProperty("metrolist.verifyPackaging").map(String::toBooleanStrict).getOrElse(true)) {
+        if (providers.gradleProperty("aurawave.verifyPackaging").map(String::toBooleanStrict).getOrElse(true)) {
             dependsOn(":shared:verifyDesktopJarIntegrity")
         }
     }
@@ -236,13 +236,13 @@ private class VerifyReleaseDistributableAction(
         check(listOf(baseArchive, windowsBaseArchive).any { it.isFile && it.length() > 0 }) {
             "Release distributable must contain a base CDS archive"
         }
-        val launcherConfig = root.walkTopDown().single { it.name == "Metrolist.cfg" }.readText()
+        val launcherConfig = root.walkTopDown().single { it.name == "AuraWave.cfg" }.readText()
         listOf(
             "-Xshare:auto",
             "-XX:+VerifySharedSpaces",
             "-XX:+AutoCreateSharedArchive",
             "-XX:SharedArchiveFile=",
-            "-Dmetrolist.cds.cache=",
+            "-Daurawave.cds.cache=",
         ).forEach { option ->
             check(launcherConfig.contains("java-options=$option")) { "Release launcher is missing $option" }
         }
@@ -288,7 +288,7 @@ private class VerifyReleaseDistributableAction(
         check(packagedEntries.none { it == "romanization/mandarin.bin" || it.startsWith("com/atilika/kuromoji/") }) {
             "Release distributable contains retired romanization assets"
         }
-        val resourcePrefix = "composeResources/com.metrolist.shared.generated.resources/files/licenses/"
+        val resourcePrefix = "composeResources/com.aurawave.shared.generated.resources/files/licenses/"
         val missingLicenses =
             listOf("glyphmind", "beatweave")
                 .flatMap { licenseRoot.resolve(it).walkTopDown() }
@@ -359,18 +359,18 @@ private class VerifyReleaseDistributableAction(
         }
         val requiredEntryClasses =
             listOf(
-                "com/metrolist/desktop/MainKt.class",
-                "com/metrolist/desktop/window/DesktopMainDispatcherFactory.class",
-                "com/metrolist/shared/db/MusicDatabase_Impl.class",
+                "com/aurawave/desktop/MainKt.class",
+                "com/aurawave/desktop/window/DesktopMainDispatcherFactory.class",
+                "com/aurawave/shared/db/MusicDatabase_Impl.class",
             )
         val missingRequired = requiredEntryClasses.filterNot { it in packagedEntries }
         if (missingRequired.isNotEmpty()) {
             throw GradleException("Release distributable is missing required desktop classes: $missingRequired")
         }
-        check(packagedEntries.any { it.startsWith("com/metrolist/desktop/") && it.endsWith(".class") }) {
+        check(packagedEntries.any { it.startsWith("com/aurawave/desktop/") && it.endsWith(".class") }) {
             "Release distributable contains no desktop application classes"
         }
-        check(packagedEntries.any { it.startsWith("com/metrolist/shared/") && it.endsWith(".class") }) {
+        check(packagedEntries.any { it.startsWith("com/aurawave/shared/") && it.endsWith(".class") }) {
             "Release distributable contains no shared application classes"
         }
     }
@@ -432,7 +432,7 @@ val verifyReleaseDistributableJars =
 tasks
     .matching { it.name in setOf("assembleWindowsRelease", "packageReleaseDmg", "packageReleaseAppImage") }
     .configureEach {
-        if (providers.gradleProperty("metrolist.verifyPackaging").map(String::toBooleanStrict).getOrElse(true)) {
+        if (providers.gradleProperty("aurawave.verifyPackaging").map(String::toBooleanStrict).getOrElse(true)) {
             dependsOn(verifyReleaseDistributableJars)
         }
     }

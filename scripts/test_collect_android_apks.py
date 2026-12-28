@@ -16,8 +16,8 @@ class CollectAndroidApksTest(unittest.TestCase):
                 collect(root, root / "bad", "14.0.0-rc0", "foss")
             (root / "stale.apk").write_bytes(b"stale")
             collect(root, root / "dist", "14.0.0-rc0", "release")
-            self.assertEqual({"Metrolist.apk"}, {path.name for path in (root / "dist").iterdir()})
-            self.assertEqual(b"universal", (root / "dist/Metrolist.apk").read_bytes())
+            self.assertEqual({"AuraWave.apk"}, {path.name for path in (root / "dist").iterdir()})
+            self.assertEqual(b"universal", (root / "dist/AuraWave.apk").read_bytes())
             self.metadata(root, "standardRelease", ["universal", "arm64-v8a"])
             with self.assertRaises(ValueError):
                 collect(root, root / "split", "14.0.0-rc0", "release")
@@ -31,7 +31,7 @@ class CollectAndroidApksTest(unittest.TestCase):
             root = Path(directory)
             metadata = self.metadata(root, "standardDebug", ["universal"])
             collect(root, root / "dist", "14.0.0-rc0", "debug")
-            self.assertTrue((root / "dist/metrolist-android-14.0.0-rc0-debug.apk").is_file())
+            self.assertTrue((root / "dist/aurawave-android-14.0.0-rc0-debug.apk").is_file())
             with self.assertRaises(ValueError):
                 collect(root, root / "bad", "14.0.0-rc0", "release")
             with self.assertRaises(ValueError):
@@ -52,7 +52,7 @@ class CollectAndroidApksTest(unittest.TestCase):
             metadata["elements"][0]["versionName"] = "14.0.0+abcdef0"
             (root / "output-metadata.json").write_text(json.dumps(metadata))
             collect(root, root / "dist", "14.0.0+abcdef0", "release")
-            self.assertTrue((root / "dist/Metrolist.apk").is_file())
+            self.assertTrue((root / "dist/AuraWave.apk").is_file())
             with self.assertRaises(ValueError):
                 collect(root, root / "other", "14.0.0", "release")
 
@@ -62,7 +62,7 @@ class CollectAndroidApksTest(unittest.TestCase):
             self.metadata(root, "fossRelease", ["universal"])
             apk = root / "androidApp-universal-fossRelease.apk"
             for entries, accepted in (
-                ({"classes.dex": b"Lcom/metrolist/android/App;"}, True),
+                ({"classes.dex": b"Lcom/aurawave/android/App;"}, True),
                 ({"classes.dex": b"", "classes2.dex": b"Lrikka/shizuku/Shizuku;"}, False),
                 ({"classes.dex": b"https://key@o1.ingest.de.sentry.io/2"}, False),
                 ({"META-INF/version-control-info.textproto": b"revision"}, False),

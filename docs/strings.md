@@ -2,11 +2,11 @@
 
 ## Catalogs
 
-All user-facing text lives in `shared/src/commonMain/composeResources/values*/strings.xml`. Add English only to `values/strings.xml`. Translators maintain locale catalogs through [Crowdin](https://crowdin.com/project/metrolist), configured by [`crowdin.yml`](../crowdin.yml). Missing translations fall back to base English at runtime.
+All user-facing text lives in `shared/src/commonMain/composeResources/values*/strings.xml`. Add English only to `values/strings.xml`. Translators maintain locale catalogs through [Crowdin](https://crowdin.com/project/aurawave), configured by [`crowdin.yml`](../crowdin.yml). Missing translations fall back to base English at runtime.
 
 Agents and contributors edit only `values/strings.xml`. Never add, remove, rename or reorder keys in `values-*/strings.xml`, and never copy, sync or prune keys there to match the base catalog. Crowdin regenerates each locale catalog from the base catalog on export, so it adds new keys and drops removed ones; manual edits to those files are overwritten by the next sync. The only exception is fixing a Crowdin pull request, where you keep the translated text and fix only what the validators below reject.
 
-Desktop and shared Compose code use `com.metrolist.shared.generated.resources.Res`. Android's `generateAndroidStrings` scans non-test sources in `androidApp/src` and `shared/src/androidMain` for `R.string`, `R.plurals`, `@string` and `@plurals` references. It also reads manifest label references from `androidApp/build.gradle.kts`. It generates only the referenced keys for each locale. Missing referenced base keys fail the build. Do not create platform-local catalogs or translation tables.
+Desktop and shared Compose code use `com.aurawave.shared.generated.resources.Res`. Android's `generateAndroidStrings` scans non-test sources in `androidApp/src` and `shared/src/androidMain` for `R.string`, `R.plurals`, `@string` and `@plurals` references. It also reads manifest label references from `androidApp/build.gradle.kts`. It generates only the referenced keys for each locale. Missing referenced base keys fail the build. Do not create platform-local catalogs or translation tables.
 
 Gradle derives bundled language tags from resource directories containing translated entries. Empty catalogs stay in the repository but do not appear in app-language choices. Desktop uses the same generated tags. Hinglish uses `values-b+hi+Latn` and `hi-Latn`; saved `hin` selections migrate to that tag. The Compose qualifiers `id` and `he` use the same packaged files as `in` and `iw`, respectively. Crowdin maps its `id`, `he` and Hinglish (`hi-Latn`) codes to these directories through `languages_mapping` in `crowdin.yml`.
 
@@ -22,9 +22,9 @@ The Android generator converts apostrophes to `\u0027`, including plural items a
 
 ## Crowdin exports
 
-In [Crowdin export settings](https://crowdin.com/project/metrolist/settings#export), enable **Skip untranslated strings**. Leave **Skip untranslated files** off so partially translated catalogs still ship. Crowdin omits untranslated Android XML entries and the app falls back to the base catalog. **Skip untranslated strings** does not apply to plain-text [store descriptions](#store-descriptions).
+In [Crowdin export settings](https://crowdin.com/project/aurawave/settings#export), enable **Skip untranslated strings**. Leave **Skip untranslated files** off so partially translated catalogs still ship. Crowdin omits untranslated Android XML entries and the app falls back to the base catalog. **Skip untranslated strings** does not apply to plain-text [store descriptions](#store-descriptions).
 
-The [Custom Post-Export Processor](https://crowdin.com/project/metrolist/settings#file-processors) runs in Crowdin before the GitHub sync. It converts Android escapes for Compose and preserves the import credit notice. CI validates the exported files without pushing a second commit.
+The [Custom Post-Export Processor](https://crowdin.com/project/aurawave/settings#file-processors) runs in Crowdin before the GitHub sync. It converts Android escapes for Compose and preserves the import credit notice. CI validates the exported files without pushing a second commit.
 
 Android XML can omit the CLDR `many` form used for multiples of a million. Crowdin's processor cannot read the repository, so the [generator](../scripts/generate_crowdin_processor.py) compiles distinct `many` forms from the catalogs into the [processor](../scripts/crowdin-post-export.js). An exported `many` always wins. If it is missing, the processor keeps the catalog's wording when the locale, key and `other` match. Otherwise it copies the new `other` form.
 

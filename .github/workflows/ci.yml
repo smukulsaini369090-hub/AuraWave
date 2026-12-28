@@ -52,14 +52,14 @@ jobs:
           fi
           echo "KMP_ISOLATION=OK"
 
-          grep -q 'setEnableFloatOutput(false)' androidApp/src/main/kotlin/com/metrolist/android/playback/SilenceSkippingSupport.kt
+          grep -q 'setEnableFloatOutput(false)' androidApp/src/main/kotlin/com/aurawave/android/playback/SilenceSkippingSupport.kt
           echo "FLOAT_BYPASS_FIX=OK"
 
           if grep -rn 'Metrolist team' shared/src/commonMain/composeResources/values*/strings.xml; then
-            echo "METROLIST_TEAM_REMAINING=FAIL"
+            echo "LEGACY_TEAM_REMAINING=FAIL"
             exit 1
           fi
-          echo "METROLIST_TEAM_REMAINING=0"
+          echo "LEGACY_TEAM_REMAINING=0"
 
           python3 - <<'PY'
           import collections, xml.etree.ElementTree as ET

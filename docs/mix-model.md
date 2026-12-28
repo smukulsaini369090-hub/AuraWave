@@ -22,7 +22,7 @@ GTZAN has 999 clips that none of these models saw in training. A beat counts whe
 
 | Model | Parameters | Beats (F-measure) | Downbeats (F-measure) | Tempo within 4% |
 | --- | --- | --- | --- | --- |
-| Metrolist | 1.4 million | 88.6 | 73.0 | 81.3 |
+| AuraWave | 1.4 million | 88.6 | 73.0 | 81.3 |
 | Beat This! `small0` | 2.1 million | 88.4 | 77.2 | 81.0 |
 | Beat This! `final0` | 20 million | 88.9 | 78.8 | 81.8 |
 

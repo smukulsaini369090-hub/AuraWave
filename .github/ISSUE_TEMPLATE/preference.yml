@@ -1,5 +1,5 @@
 name: Share a preference
-description: Share a preference about Metrolist
+description: Share a preference about AuraWave
 labels: [preference]
 body:
   - type: markdown
@@ -21,8 +21,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Metrolist app version
-      description: Enter the full version shown in Metrolist under Settings > About.
+      label: AuraWave app version
+      description: Enter the full version shown in AuraWave under Settings > About.
       placeholder: "14.1.0"
   - type: textarea
     id: preference

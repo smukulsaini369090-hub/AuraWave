@@ -1,4 +1,4 @@
-package = com.metrolist.shared.deviceconnect.crypto
+package = com.aurawave.shared.deviceconnect.crypto
 language = C
 ---
 #include <stddef.h>

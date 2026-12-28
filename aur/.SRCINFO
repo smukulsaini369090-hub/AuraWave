@@ -1,4 +1,4 @@
-pkgbase = metrolist-git
+pkgbase = aurawave-git
 	pkgdesc = YouTube Music desktop client
 	pkgver = 14.0.0
 	pkgrel = 1
@@ -19,13 +19,13 @@ pkgbase = metrolist-git
 	depends = libxrender
 	depends = libxtst
 	depends = webkit2gtk-4.1
-	provides = metrolist
-	conflicts = metrolist
+	provides = aurawave
+	conflicts = aurawave
 	options = !strip
 	options = !debug
-	source = metrolist::git+https://github.com/MetrolistGroup/Metrolist.git#branch=main
-	source = metrolist.desktop
+	source = aurawave::git+https://github.com/MetrolistGroup/Metrolist.git#branch=main
+	source = aurawave.desktop
 	sha256sums = SKIP
 	sha256sums = 612d6afedbc7c3d1dd10469093ad0abc3f2d09a52f7af2476ca39f4b33052984
 
-pkgname = metrolist-git
+pkgname = aurawave-git

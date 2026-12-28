@@ -65,6 +65,6 @@ See [docs/ROADMAP_V1_3.md](docs/ROADMAP_V1_3.md) for the planned `v1.3.0+` desig
 
 ## License & Credits
 
-Licensed under **GNU GPL-3.0** ([LICENSE](LICENSE)). Built upon the open-source [Metrolist](https://github.com/MetrolistGroup/Metrolist) project (and its [InnerTune](https://github.com/z-huang/InnerTune) roots), engineered with a custom 32-bit float adaptive DSP, BS.1770-4 LUFS/FIR, AutoEQ precision importer, and on-device Room Calibration engine by **Mukul Saini**.
+Licensed under **GNU GPL-3.0** ([LICENSE](LICENSE)). Built upon the open-source [AuraWave](https://github.com/MetrolistGroup/Metrolist) project (and its [InnerTune](https://github.com/z-huang/InnerTune) roots), engineered with a custom 32-bit float adaptive DSP, BS.1770-4 LUFS/FIR, AutoEQ precision importer, and on-device Room Calibration engine by **Mukul Saini**.
 
 > Not affiliated with, endorsed by, or sponsored by Google LLC or YouTube.

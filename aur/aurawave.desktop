@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AuraWave
+Comment=YouTube Music desktop client
+Exec=/usr/bin/aurawave %u
+Icon=aurawave
+Terminal=false
+StartupWMClass=com.aurawave.desktop
+Categories=AudioVideo;Player;
+MimeType=x-scheme-handler/aurawave;x-scheme-handler/aurawave-auth;

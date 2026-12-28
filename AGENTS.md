@@ -1,6 +1,6 @@
 # Agent guide
 
-Metrolist is a YouTube Music client for Android, desktop and iOS.
+AuraWave is a YouTube Music client for Android, desktop and iOS.
 
 ## One task per PR
 
@@ -59,11 +59,11 @@ Explain this policy and ask for a maintainer decision before coding a rejected f
 - **No hardcoded fallback values.** Never use hardcoded language codes (e.g. `"en"`, `"de"`, `"it"`, `"es"`) as fallbacks or defaults. Derive locale-specific values from resource directories, system locale, or user settings at runtime.
 - **No placeholders or workarounds.** Do not introduce placeholder values, hardcoded fallback strings, or workaround hacks. If a value depends on configuration, resolve it properly from settings or resources.
 - **No hardcoded lists of supported languages.** Never hardcode `listOf("en", "de", "es", "it")` or similar. Derive bundled languages dynamically from the `composeResources/values*/` directory structure.
-- **No inline fully qualified class names.** Always use proper `import` statements. Never write `com.metrolist.shared.viewmodels.UserPlaylist` inline; import it and use `UserPlaylist`.
+- **No inline fully qualified class names.** Always use proper `import` statements. Never write `com.aurawave.shared.viewmodels.UserPlaylist` inline; import it and use `UserPlaylist`.
 - **No foreign strings in resource files.** Each `values-XX/strings.xml` must contain only text in language XX. The base `values/strings.xml` must contain only English. Never mix languages across resource files (e.g. no Italian in `values/strings.xml`, no English in `values-it/strings.xml`).
 - **Desktop homepage sections:** Do not show library or locally-sourced sections on the desktop home page. Personalized API recommendation sections and Speed Dial are allowed, but filter out all `FEmusic_library*` browse IDs and library/local-only sections.
 - **Content language must respect user settings.** When `contentLanguage` or `contentCountry` is set to `SYSTEM`, use the JVM system locale. When set to a specific code, use that code. Never silently fall back to English.
-- **Shared strings:** Android and desktop string resources live only in `shared/src/commonMain/composeResources/values*/strings.xml`. Desktop uses `com.metrolist.shared.generated.resources.Res`; Android gets a generated subset containing only the keys it references (see `docs/strings.md`).
+- **Shared strings:** Android and desktop string resources live only in `shared/src/commonMain/composeResources/values*/strings.xml`. Desktop uses `com.aurawave.shared.generated.resources.Res`; Android gets a generated subset containing only the keys it references (see `docs/strings.md`).
 
 ## Modules
 
@@ -74,7 +74,7 @@ Explain this policy and ask for a maintainer decision before coding a rejected f
 | `iosApp` | Swift/Xcode host. Shared iOS Kotlin is in `shared/src/iosMain/`. |
 | `shared` | Reusable logic and UI in `commonMain`, JVM HTTP/SABR in `jvmSharedMain`, desktop FFmpeg in `desktopMain`. |
 | `listenTogetherProto` | JVM protobuf generation. Models and codecs live in `shared`. |
-| `metroproto` | Upstream protobuf schema submodule. Do not modify it here. |
+| `auraproto` | Upstream protobuf schema submodule. Do not modify it here. |
 | `opusDecoder` | Vendored Media3/libopus JNI decoder. `buildOpusJni` is cacheable and builds ARM ABIs only. |
 
 InnerTubeX is an external dependency maintained in a separate repository.
@@ -88,7 +88,7 @@ Use [development.md](docs/development.md) for setup and the code map. Before bui
 - Match existing style and use imports instead of inline fully qualified class names. Comment only non-obvious reasons.
 - Do not add placeholder values, hardcoded fallback strings or workaround hacks. Resolve configuration from settings or resources and preserve validation and error handling.
 - Define preference keys in `PreferenceKeys.kt`; access them through `Settings.shared.<name>`.
-- Take UI icons from `MetrolistIcons` and `MetrolistIconsBrand` in `shared/src/commonMain/kotlin/com/metrolist/shared/ui/icons/`. Add a missing Material Symbol there with `materialSymbol` instead of adding a vector drawable XML or another icon library. This covers UI icons only: keep drawables that Android needs as resource IDs (notifications, widgets, launcher icons), the desktop window icon, and artwork such as logos and playlist covers.
+- Take UI icons from `AuraWaveIcons` and `AuraWaveIconsBrand` in `shared/src/commonMain/kotlin/com/aurawave/shared/ui/icons/`. Add a missing Material Symbol there with `materialSymbol` instead of adding a vector drawable XML or another icon library. This covers UI icons only: keep drawables that Android needs as resource IDs (notifications, widgets, launcher icons), the desktop window icon, and artwork such as logos and playlist covers.
 - On Android, use `stringResource()`, `colorResource()` and `painterResource()`, not `LocalContext.current` for lookups. Use `LocalResources.current` for direct access. Add `ExperimentalMaterial3Api` or `ExperimentalMaterial3ExpressiveApi` opt-ins when required.
 - Desktop Home must exclude library/local-only sections and `FEmusic_library*` browse IDs. Personalized API recommendations and Speed Dial are allowed.
 - Keep Listen Together's upstream schema, JVM generation, shared models and both codecs synchronized, including `PortableMessageCodec`. Follow [listen-together.md](docs/listen-together.md#protocol). Do not replace shared models with generated JVM types.
@@ -96,7 +96,7 @@ Use [development.md](docs/development.md) for setup and the code map. Before bui
 ## Strings and locale
 
 - Never hardcode user-facing Kotlin text. Add English to `shared/src/commonMain/composeResources/values/strings.xml` and use `stringResource(Res.string.<key>)` or `pluralStringResource(Res.plurals.<key>, ...)`.
-- Desktop uses `com.metrolist.shared.generated.resources.Res`; Android generates its referenced subset. Do not create platform-local catalogs.
+- Desktop uses `com.aurawave.shared.generated.resources.Res`; Android generates its referenced subset. Do not create platform-local catalogs.
 - Add English only to `values/strings.xml`, including multiplatform-only keys. The shared XML catalogs are the single source of truth; translators maintain `values-*/strings.xml` only through Crowdin as described in [strings.md](docs/strings.md). Missing UI translations fall back to the base English resources at runtime. Do not add translation side tables or copy English into locale catalogs. Never add, remove or rename keys in `values-*/strings.xml`, even to delete a key you removed from the base catalog; Crowdin regenerates locale catalogs and overwrites manual edits.
 - Derive locale defaults and fallbacks from system locale, settings or resources. Never silently fall back to English or hardcode language or country defaults. Derive bundled languages from `composeResources/values*/`, never a hardcoded list.
 - When `contentLanguage` or `contentCountry` is `SYSTEM`, use the JVM system locale. Otherwise use the selected code.

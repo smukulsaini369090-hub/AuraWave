@@ -39,8 +39,8 @@ def archive(directory, destination):
 
 
 def validate_windows(image):
-    if not (image / 'Metrolist.exe').is_file():
-        raise ValueError('Windows native image has no Metrolist.exe launcher')
+    if not (image / 'AuraWave.exe').is_file():
+        raise ValueError('Windows native image has no AuraWave.exe launcher')
     for path in image.rglob('*'):
         if path.suffix.lower() not in ('.exe', '.dll'):
             continue
@@ -55,9 +55,9 @@ def validate_windows(image):
 
 
 def validate_posix(image, target, launcher=None):
-    launcher = launcher or image / 'Metrolist'
+    launcher = launcher or image / 'AuraWave'
     if not launcher.is_file():
-        raise ValueError('Native image has no Metrolist launcher')
+        raise ValueError('Native image has no AuraWave launcher')
     binaries = []
     for path in sorted(image.rglob('*')):
         if not path.is_file():
@@ -129,12 +129,12 @@ def macos_rpath(launcher):
 def linux_identity(version):
     # desktopApp/build.gradle.kts applies the same rule to the ID it bakes into the app.
     if re.search(r'\+[0-9a-f]{7,}$', version):
-        return 'com.metrolist.desktop.nightly', 'Metrolist (nightly)'
-    return 'com.metrolist.desktop', 'Metrolist'
+        return 'com.aurawave.desktop.nightly', 'AuraWave (nightly)'
+    return 'com.aurawave.desktop', 'AuraWave'
 
 
 def package(image, target, destination, version, graal=None):
-    name = f'metrolist-desktop-native-{target}-{version}'
+    name = f'aurawave-desktop-native-{target}-{version}'
     destination.mkdir(parents=True, exist_ok=True)
     if target.startswith('linux-'):
         if target not in ('linux-x64', 'linux-arm64'):
@@ -149,27 +149,27 @@ def package(image, target, destination, version, graal=None):
         # Do not name the executable after the app ID: deepin-turbo's binfmt_misc rule hijacks files ending in .desktop.
         shutil.copytree(image, app / 'lib/native')
         (app / 'bin').mkdir()
-        shutil.copy2(Path(__file__).with_name('linux-launcher.sh'), app / 'bin/Metrolist')
-        (app / 'bin/Metrolist').chmod(0o755)
+        shutil.copy2(Path(__file__).with_name('linux-launcher.sh'), app / 'bin/AuraWave')
+        (app / 'bin/AuraWave').chmod(0o755)
         shutil.copy2(ROOT / 'scripts/linux-appimage-apprun.sh', app / 'AppRun')
         (app / 'AppRun').chmod(0o755)
         # AppStream validation requires the desktop file and metainfo to be named after the component ID.
         applications = app / 'usr/share/applications'
         applications.mkdir(parents=True)
-        (applications / f'{app_id}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={app_name}\nExec=Metrolist %u\nIcon=Metrolist\nStartupWMClass={app_id}\nComment=Metrolist music client\nCategories=AudioVideo;Player;\nTerminal=false\nMimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;\n')
+        (applications / f'{app_id}.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={app_name}\nExec=AuraWave %u\nIcon=AuraWave\nStartupWMClass={app_id}\nComment=AuraWave music client\nCategories=AudioVideo;Player;\nTerminal=false\nMimeType=x-scheme-handler/aurawave;x-scheme-handler/aurawave-auth;\n')
         (app / f'{app_id}.desktop').symlink_to(f'usr/share/applications/{app_id}.desktop')
-        metainfo = (ROOT / 'flatpak/com.metrolist.desktop.metainfo.xml').read_text()
-        metainfo = metainfo.replace('com.metrolist.desktop', app_id).replace('<name>Metrolist</name>', f'<name>{app_name}</name>')
+        metainfo = (ROOT / 'flatpak/com.aurawave.desktop.metainfo.xml').read_text()
+        metainfo = metainfo.replace('com.aurawave.desktop', app_id).replace('<name>AuraWave</name>', f'<name>{app_name}</name>')
         metainfo = metainfo.replace('@VERSION@', version).replace('@DATE@', datetime.now(timezone.utc).date().isoformat())
         (app / 'usr/share/metainfo').mkdir(parents=True)
         (app / f'usr/share/metainfo/{app_id}.metainfo.xml').write_text(metainfo)
-        shutil.copy2(ROOT / 'desktopApp/src/desktopMain/resources/logo.png', app / 'Metrolist.png')
+        shutil.copy2(ROOT / 'desktopApp/src/desktopMain/resources/logo.png', app / 'AuraWave.png')
         (app / 'resources').symlink_to('lib/native/resources', target_is_directory=True)
         output = destination / (name + '.AppImage')
         subprocess.run(['bash', str(ROOT / 'scripts/build_appimage.sh'), '--native-appdir', str(app.resolve()), str(output.resolve())], check=True)
     elif target == 'windows-x64':
         validate_windows(image)
-        helper = image / 'resources/windows/metro-wv2-helper.exe'
+        helper = image / 'resources/windows/aura-wv2-helper.exe'
         checksum = helper.with_suffix('.exe.sha256')
         if not helper.is_file() or not checksum.is_file():
             raise ValueError('Windows native image is missing the login helper or its checksum')
@@ -177,42 +177,42 @@ def package(image, target, destination, version, graal=None):
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         if digest != checksum.read_text().strip():
             raise ValueError('Windows login helper checksum mismatch')
-        (image / 'install-manifest.json').write_text(json.dumps({'schema':1,'appId':'com.metrolist.desktop','version':version,'platform':'windows','architecture':'x86_64','launcher':'Metrolist.exe'},indent=2)+'\n')
+        (image / 'install-manifest.json').write_text(json.dumps({'schema':1,'appId':'com.aurawave.desktop','version':version,'platform':'windows','architecture':'x86_64','launcher':'AuraWave.exe'},indent=2)+'\n')
         output = destination / (name + '.zip')
         archive(image, output)
     elif target == 'macos-arm64':
         if graal is None:
             raise ValueError('macOS packaging requires --graalvm or GRAALVM_HOME')
         root = destination / name
-        app = root / 'Metrolist.app/Contents'
+        app = root / 'AuraWave.app/Contents'
         if root.exists():
             shutil.rmtree(root)
         shutil.copytree(image, app / 'MacOS', ignore=shutil.ignore_patterns('resources'))
         shutil.copytree(image / 'resources', app / 'Resources')
         shutil.copy2(ROOT / 'desktopApp/src/desktopMain/resources/logo.icns', app / 'Resources/logo.icns')
         copy_macos_jdk(graal, app / 'MacOS', app / 'Resources')
-        binaries = validate_posix(app, target, app / 'MacOS/Metrolist')
+        binaries = validate_posix(app, target, app / 'MacOS/AuraWave')
         for path in (app / 'MacOS').rglob('*'):
             if path.is_file() and path not in binaries:
                 raise ValueError(f'Non-Mach-O file in Contents/MacOS: {path.relative_to(app)}')
-        macos_rpath(app / 'MacOS/Metrolist')
+        macos_rpath(app / 'MacOS/AuraWave')
         with (app / 'Info.plist').open('wb') as stream:
             plistlib.dump({
-                'CFBundleExecutable': 'Metrolist',
-                'CFBundleIdentifier': 'com.metrolist.desktop',
-                'CFBundleName': 'Metrolist',
-                'CFBundleDisplayName': 'Metrolist',
+                'CFBundleExecutable': 'AuraWave',
+                'CFBundleIdentifier': 'com.aurawave.desktop',
+                'CFBundleName': 'AuraWave',
+                'CFBundleDisplayName': 'AuraWave',
                 'CFBundlePackageType': 'APPL',
                 'CFBundleShortVersionString': version.split('-')[0],
                 'CFBundleVersion': version.split('-')[0],
                 'CFBundleIconFile': 'logo.icns',
                 'NSHighResolutionCapable': True,
                 'LSMinimumSystemVersion': macos_minimum_version(binaries),
-                'CFBundleURLTypes': [{'CFBundleURLName': 'Metrolist URL', 'CFBundleURLSchemes': ['metrolist', 'metrolist-auth']}],
-                'NSLocalNetworkUsageDescription': 'Metrolist uses the local network to find and control casting devices.',
+                'CFBundleURLTypes': [{'CFBundleURLName': 'AuraWave URL', 'CFBundleURLSchemes': ['aurawave', 'aurawave-auth']}],
+                'NSLocalNetworkUsageDescription': 'AuraWave uses the local network to find and control casting devices.',
                 'NSBonjourServices': ['_fcast._tcp', '_googlecast._tcp', '_sendspin._tcp', '_sendspin-server._tcp'],
             }, stream)
-        for path in sorted(binaries, key=lambda path: (path == app / 'MacOS/Metrolist', -len(path.parts), str(path))):
+        for path in sorted(binaries, key=lambda path: (path == app / 'MacOS/AuraWave', -len(path.parts), str(path))):
             subprocess.run(['codesign', '--force', '--sign', '-', str(path)], check=True)
         subprocess.run(['codesign', '--force', '--sign', '-', str(app.parent)], check=True)
         subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app.parent)], check=True)

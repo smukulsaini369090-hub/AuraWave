@@ -1,5 +1,5 @@
 # Desktop entry point.
--keep class com.metrolist.desktop.MainKt {
+-keep class com.aurawave.desktop.MainKt {
     public static void main(java.lang.String[]);
     public static void main();
 }
@@ -47,7 +47,7 @@
 # Room 3 database and generated implementations.
 -keep class * extends androidx.room3.RoomDatabase { *; }
 -keep class * implements androidx.room3.RoomDatabaseConstructor { *; }
--keep class com.metrolist.shared.db.**_Impl { *; }
+-keep class com.aurawave.shared.db.**_Impl { *; }
 
 # Protobuf Lite resolves generated message fields reflectively.
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
@@ -68,7 +68,7 @@
 }
 
 # Application and library enums used via values()/valueOf() or EnumMap.
--keepclassmembers enum com.metrolist.** {
+-keepclassmembers enum com.aurawave.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
@@ -143,7 +143,7 @@
 -dontwarn androidx.compose.ui.graphics.layer.NucleusGraphicsLayerHooks
 
 # ServiceLoader providers.
--keep class com.metrolist.desktop.window.DesktopMainDispatcherFactory { *; }
+-keep class com.aurawave.desktop.window.DesktopMainDispatcherFactory { *; }
 -keep class coil3.network.okhttp.internal.OkHttpNetworkFetcherServiceLoaderTarget { *; }
 -keep class io.ktor.client.engine.** implements io.ktor.client.HttpClientEngineContainer { *; }
 -keep class io.ktor.serialization.kotlinx.json.KotlinxSerializationJsonExtensionProvider { *; }

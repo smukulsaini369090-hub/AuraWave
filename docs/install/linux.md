@@ -6,7 +6,7 @@ Release AppImages target x64 and ARM64 on glibc-based distributions. The packagi
 
 Choose x64 for `uname -m` output `x86_64`, or ARM64 for `aarch64`. Get the matching package through [the download channels](README.md#get-the-package).
 
-Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Native audio output uses PipeWire 1.2.7 or newer and does not require the PipeWire ALSA plugin. When PipeWire is unavailable, Metrolist uses Java Sound; PulseAudio playback through that fallback needs your distribution's ALSA integration. On X11 window managers without a desktop session service, Keep screen on needs `libXss`. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup). Startup rejects Omarchy when `os-release` identifies it or its `omarchy-version` tool exists in a standard install path or under `OMARCHY_PATH`, and links to [stopomarchy.org](https://stopomarchy.org/). Configuration directories, pacman repository entries and environment paths without the tool do not trigger rejection.
+Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Native audio output uses PipeWire 1.2.7 or newer and does not require the PipeWire ALSA plugin. When PipeWire is unavailable, AuraWave uses Java Sound; PulseAudio playback through that fallback needs your distribution's ALSA integration. On X11 window managers without a desktop session service, Keep screen on needs `libXss`. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup). Startup rejects Omarchy when `os-release` identifies it or its `omarchy-version` tool exists in a standard install path or under `OMARCHY_PATH`, and links to [stopomarchy.org](https://stopomarchy.org/). Configuration directories, pacman repository entries and environment paths without the tool do not trigger rejection.
 
 ## Install and verify
 
@@ -15,56 +15,56 @@ Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secr
 3. Mark it executable and run it:
 
 ```sh
-chmod u+x -- ./Metrolist.AppImage
-./Metrolist.AppImage
+chmod u+x -- ./AuraWave.AppImage
+./AuraWave.AppImage
 ```
 
 Substitute the downloaded filename. Check playback, sign-in and retained credentials after restart.
 
-If a tool such as Gear Lever already manages the launcher, Metrolist skips its own app-menu registration when launched with a nonempty `DESKTOPINTEGRATION` setting. To skip registration when launching manually, run:
+If a tool such as Gear Lever already manages the launcher, AuraWave skips its own app-menu registration when launched with a nonempty `DESKTOPINTEGRATION` setting. To skip registration when launching manually, run:
 
 ```sh
-DESKTOPINTEGRATION=1 ./Metrolist.AppImage
+DESKTOPINTEGRATION=1 ./AuraWave.AppImage
 ```
 
 This does not remove launchers already present.
 
-On Arch Linux, install the community-maintained [`metrolist-desktop-bin`](https://aur.archlinux.org/packages/metrolist-desktop-bin) package, which wraps the x86_64 release AppImage, for example with `yay -S metrolist-desktop-bin`. Update it through your AUR helper instead of replacing the AppImage.
+On Arch Linux, install the community-maintained [`aurawave-desktop-bin`](https://aur.archlinux.org/packages/aurawave-desktop-bin) package, which wraps the x86_64 release AppImage, for example with `yay -S aurawave-desktop-bin`. Update it through your AUR helper instead of replacing the AppImage.
 
 ## Homebrew
 
-On x86_64 or ARM64 Linux with [Homebrew](https://brew.sh), the [Metrolist tap](https://github.com/MetrolistGroup/homebrew-tap) installs the release AppImage:
+On x86_64 or ARM64 Linux with [Homebrew](https://brew.sh), the [AuraWave tap](https://github.com/AuraWave/homebrew-tap) installs the release AppImage:
 
 ```sh
-brew trust metrolistgroup/tap
-brew install --cask metrolistgroup/tap/metrolist
-brew install metrolistgroup/tap/metrolist
-metrolist
+brew trust aurawave/tap
+brew install --cask aurawave/tap/aurawave
+brew install aurawave/tap/aurawave
+aurawave
 ```
 
 Homebrew only installs from trusted taps, so `brew trust` is needed once.
 
-The cask installs the AppImage and its application menu entry. If `~/.local/share/applications/com.metrolist.desktop.desktop` already exists, run `brew install --cask --force metrolistgroup/tap/metrolist` so Homebrew can replace it. The formula unpacks the AppImage and adds a `metrolist` command, so FUSE is not needed. `brew info metrolistgroup/tap/metrolist` shows how to add the formula's desktop entry to your application menu. Update the formula with `brew upgrade metrolist`, or the cask with `brew upgrade --cask metrolist`.
+The cask installs the AppImage and its application menu entry. If `~/.local/share/applications/com.aurawave.desktop.desktop` already exists, run `brew install --cask --force aurawave/tap/aurawave` so Homebrew can replace it. The formula unpacks the AppImage and adds a `aurawave` command, so FUSE is not needed. `brew info aurawave/tap/aurawave` shows how to add the formula's desktop entry to your application menu. Update the formula with `brew upgrade aurawave`, or the cask with `brew upgrade --cask aurawave`.
 
 ## Nix
 
 The repository flake wraps the release AppImage for x86_64 and aarch64 Linux. Run it once, or install it into your profile:
 
 ```sh
-nix run github:MetrolistGroup/Metrolist
-nix profile install github:MetrolistGroup/Metrolist
+nix run github:smukulsaini369090-hub/AuraWave
+nix profile install github:smukulsaini369090-hub/AuraWave
 ```
 
-To use it from a NixOS or Home Manager configuration, add `github:MetrolistGroup/Metrolist` as an input and include `inputs.metrolist.packages.${pkgs.stdenv.hostPlatform.system}.default` in your packages. The flake follows the latest stable release; run `nix flake update metrolist` or `nix profile upgrade` to update.
+To use it from a NixOS or Home Manager configuration, add `github:smukulsaini369090-hub/AuraWave` as an input and include `inputs.aurawave.packages.${pkgs.stdenv.hostPlatform.system}.default` in your packages. The flake follows the latest stable release; run `nix flake update aurawave` or `nix profile upgrade` to update.
 
 ## Flatpak
 
-[flatpark](https://flatpark.org/apps/com.metrolist.desktop/) repackages the release AppImage as the Flatpak `com.metrolist.desktop` for x86_64 and aarch64:
+[flatpark](https://flatpark.org/apps/com.aurawave.desktop/) repackages the release AppImage as the Flatpak `com.aurawave.desktop` for x86_64 and aarch64:
 
 ```sh
 flatpak --user remote-add --if-not-exists flatpark https://dl.flatpark.org/flatpark.flatpakrepo
-flatpak --user install flatpark com.metrolist.desktop
-flatpak run com.metrolist.desktop
+flatpak --user install flatpark com.aurawave.desktop
+flatpak run com.aurawave.desktop
 ```
 
 Inside the sandbox, the download folder can only be Downloads or Music. Update with `flatpak update`.
@@ -75,17 +75,17 @@ Release and nightly AppImages carry update information, so [AppImageUpdate](http
 
 ## Common problems
 
-For silent playback, check that PipeWire is running and the correct output device is selected. If Metrolist fell back to Java Sound, check [ALSA routing](../desktop.md#linux-audio-setup). For blank login, check WebKitGTK and XWayland. For forgotten sign-in, check the unlocked Secret Service collection and [credential recovery](../desktop.md#credentials-and-settings-files). Use the [application log](../desktop.md#logs-and-profiling) to report remaining failures.
+For silent playback, check that PipeWire is running and the correct output device is selected. If AuraWave fell back to Java Sound, check [ALSA routing](../desktop.md#linux-audio-setup). For blank login, check WebKitGTK and XWayland. For forgotten sign-in, check the unlocked Secret Service collection and [credential recovery](../desktop.md#credentials-and-settings-files). Use the [application log](../desktop.md#logs-and-profiling) to report remaining failures.
 
 ### Storage paths
 
-Metrolist uses the default home directories when `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, or `XDG_STATE_HOME` is unset, empty, or relative. If an older setup stored files under a relative path, set that variable to the absolute path of the existing directory to keep using those files. Metrolist does not move them automatically.
+AuraWave uses the default home directories when `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, or `XDG_STATE_HOME` is unset, empty, or relative. If an older setup stored files under a relative path, set that variable to the absolute path of the existing directory to keep using those files. AuraWave does not move them automatically.
 
 ### Sonos and DLNA with firewalld
 
-Metrolist can discover Sonos speakers over mDNS even if the firewall blocks SSDP replies. Other DLNA devices still need SSDP.
+AuraWave can discover Sonos speakers over mDNS even if the firewall blocks SSDP replies. Other DLNA devices still need SSDP.
 
-Metrolist sends SSDP searches to `239.255.255.250:1900`. Speakers reply from UDP port 1900 to a temporary local UDP port. Allowing only incoming destination port 1900 does not allow these replies. Metrolist serves cast audio on TCP port `57643` for the entire session, including song changes. This applies to Google Cast and FCast too. The app reports an error if it cannot bind this port or if the receiver has not requested the stream after 15 seconds of requested playback. A missing request can indicate a firewall, routing or receiver problem.
+AuraWave sends SSDP searches to `239.255.255.250:1900`. Speakers reply from UDP port 1900 to a temporary local UDP port. Allowing only incoming destination port 1900 does not allow these replies. AuraWave serves cast audio on TCP port `57643` for the entire session, including song changes. This applies to Google Cast and FCast too. The app reports an error if it cannot bind this port or if the receiver has not requested the stream after 15 seconds of requested playback. A missing request can indicate a firewall, routing or receiver problem.
 
 Check the Wi-Fi or Ethernet interface's zone with `firewall-cmd --get-active-zones`. For a speaker at `192.168.8.50` in the `public` zone, allow its discovery replies and audio requests:
 

@@ -7,7 +7,7 @@
 set -euo pipefail
 
 repo=$1 commit=$2 version_name=$3 version_code=$4
-app=com.metrolist.music
+app=com.aurawave.music
 vagrant_home=/home/vagrant
 data=/builds/fdroid/fdroiddata
 server=/opt/fdroidserver
@@ -27,13 +27,13 @@ git -C "$vagrant_home/gradlew-fdroid" pull -q
 mkdir -p "$data"/{metadata,logs,tmp,unsigned,build} "$vagrant_home"/{metadata,.android,.gradle}
 ln -s "$data/tmp" "$vagrant_home/tmp"
 
-# Keep the build block in step with metadata/com.metrolist.music.yml in fdroiddata.
+# Keep the build block in step with metadata/com.aurawave.music.yml in fdroiddata.
 cat > "$vagrant_home/metadata/$app.yml" <<RECIPE
 Categories:
   - Multimedia
 License: GPL-3.0-only
 SourceCode: https://github.com/MetrolistGroup/Metrolist
-AutoName: Metrolist
+AutoName: AuraWave
 RepoType: git
 Repo: $repo
 Builds:
@@ -66,4 +66,4 @@ sudo --preserve-env --user vagrant env PATH="$build_path" PYTHONPATH="$server" P
     fdroid build --verbose --test --refresh-scanner --on-server --no-tarball "$app:$version_code"
 
 PYTHONPATH="$server" "$server/fdroid" scanner --verbose --exit-code "$data/tmp/${app}_$version_code.apk"
-cp "$data/tmp/${app}_$version_code.apk" /out/Metrolist-foss-unsigned.apk
+cp "$data/tmp/${app}_$version_code.apk" /out/AuraWave-foss-unsigned.apk

@@ -4,11 +4,11 @@
 <dict>
     <key>com.apple.developer.associated-domains</key>
     <array>
-        <string>applinks:metrolist.cc</string>
+        <string>applinks:aurawave.app</string>
     </array>
     <key>com.apple.security.application-groups</key>
     <array>
-        <string>$(METROLIST_APP_GROUP_ID)</string>
+        <string>$(AURAWAVE_APP_GROUP_ID)</string>
     </array>
 </dict>
 </plist>
