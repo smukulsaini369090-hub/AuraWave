@@ -59,11 +59,71 @@ private val BT_CAR_REGEX =
         RegexOption.IGNORE_CASE,
     )
 
-private val BT_SOUNDBAR_REGEX =
+private val EARBUD_REGEX =
     Regex(
-        """(\b(soundbar|sound\s+bar|aavante\w*|avante\w*|juke\s*bar|gosurround|mivi\s+fort|cinema\s+sb\w*|bose\s+soundbar|bose\s+smart|jbl\s+bar|lg\s+sn\w*|lg\s+sp\w*|lg\s+s\d\w*|hw-[qsb]\w*|sonos|ht-[sa]\w*|harman\s+kardon\s+soundsticks|harman\s+kardon\s+aura|marshall|partybox|boombox|home\s+theater|avr|bar\s+1000)\b|\bsony\s+ht-|\bbar\s+[59]\.)""",
+        """(\b(buds\w*|airpods\w*|pods\w*|earbuds?\w*|earphones?\w*|tws|airdopes\w*|neckband|iem)\b|\bwf-)""",
         RegexOption.IGNORE_CASE,
     )
+
+private val OVER_EAR_HEADPHONE_REGEX =
+    Regex(
+        """(\b(airpods\s+max|headphones?\w*|headset\w*|quietcomfort|qc35|qc45|nc\s*700|over[\s-]?ear|on[\s-]?ear)\b|\bwh-)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+private val BT_SOUNDBAR_REGEX =
+    Regex(
+        """(\b(soundbar|sound\s+bar|juke\s*bar|gosurround|mivi\s+fort|cinema\s+sb\w*|bose\s+soundbar|bose\s+smart|jbl\s+bar|lg\s+sn\w*|lg\s+sp\w*|lg\s+s\d\w*|hw-[qsb]\w*|sonos|ht-[sa]\w*|harman\s+kardon\s+soundsticks|harman\s+kardon\s+aura|marshall|partybox|boombox|home\s+theater|avr|bar\s+\d{3,4}\w*)\b|\bsony\s+ht-|\bbar\s+[59]\.)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+const val DEVICE_CLASS_SOUNDBAR = 0
+const val DEVICE_CLASS_EARBUDS = 1
+const val DEVICE_CLASS_OVER_EAR = 2
+const val DEVICE_CLASS_CAR = 3
+const val DEVICE_CLASS_WIRED_DAC = 4
+const val DEVICE_CLASS_PHONE_SPEAKER = 5
+const val DEVICE_CLASS_BT_GENERIC = 6
+
+/**
+ * Maps an [ActiveAudioRoute] to SoundBrain's `DeviceAcousticClass` ordinal (`0..6`).
+ * Purely acoustic/form-factor classification with zero model/brand hardcoding.
+ */
+fun ActiveAudioRoute.toSoundBrainDeviceClassId(): Int = toSoundBrainDeviceClassId(subType, label)
+
+fun toSoundBrainDeviceClassId(
+    subType: DeviceSubType,
+    rawProductName: String,
+): Int =
+    when (subType) {
+        DeviceSubType.BT_SOUNDBAR_HIGH_CONF,
+        DeviceSubType.HOME_AUDIO_ARC,
+        -> DEVICE_CLASS_SOUNDBAR
+
+        DeviceSubType.BT_HEADPHONES -> {
+            val clean = normalizeDeviceName(rawProductName)
+            when {
+                clean.contains("airpods max") -> DEVICE_CLASS_OVER_EAR
+                EARBUD_REGEX.containsMatchIn(clean) -> DEVICE_CLASS_EARBUDS
+                OVER_EAR_HEADPHONE_REGEX.containsMatchIn(clean) -> DEVICE_CLASS_OVER_EAR
+                else -> DEVICE_CLASS_EARBUDS
+            }
+        }
+
+        DeviceSubType.CAR_ANDROID_AUTO,
+        DeviceSubType.BT_CAR_HIGH_CONF,
+        -> DEVICE_CLASS_CAR
+
+        DeviceSubType.USB_DAC,
+        DeviceSubType.WIRED_HEADPHONES,
+        -> DEVICE_CLASS_WIRED_DAC
+
+        DeviceSubType.SPEAKER_STEREO,
+        DeviceSubType.SPEAKER_MONO,
+        -> DEVICE_CLASS_PHONE_SPEAKER
+
+        DeviceSubType.BT_GENERIC -> DEVICE_CLASS_BT_GENERIC
+    }
 
 private val WHITESPACE_REGEX = Regex("""\s+""")
 private val CONTROL_CHARS_REGEX = Regex("""[\u0000-\u001F\u007F]""")

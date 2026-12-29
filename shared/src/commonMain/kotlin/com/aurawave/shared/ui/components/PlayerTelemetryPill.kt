@@ -48,12 +48,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurawave.shared.audio.ActiveAudioRoute
 import com.aurawave.shared.audio.AudioModeSelection
 import com.aurawave.shared.audio.AudiophileAutopilot
 import com.aurawave.shared.audio.CrystalIntensity
+import com.aurawave.shared.audio.DEVICE_CLASS_CAR
+import com.aurawave.shared.audio.DEVICE_CLASS_EARBUDS
+import com.aurawave.shared.audio.DEVICE_CLASS_OVER_EAR
+import com.aurawave.shared.audio.DEVICE_CLASS_PHONE_SPEAKER
+import com.aurawave.shared.audio.DEVICE_CLASS_SOUNDBAR
+import com.aurawave.shared.audio.DEVICE_CLASS_WIRED_DAC
+import com.aurawave.shared.audio.toSoundBrainDeviceClassId
 import com.aurawave.shared.generated.resources.Res
 import com.aurawave.shared.generated.resources.audio_mode_auto
 import com.aurawave.shared.generated.resources.audio_mode_auto_short
+import com.aurawave.shared.generated.resources.audio_mode_auto_status_caption
 import com.aurawave.shared.generated.resources.audio_mode_crystal
 import com.aurawave.shared.generated.resources.audio_mode_desc_auto
 import com.aurawave.shared.generated.resources.audio_mode_desc_bass
@@ -62,6 +71,13 @@ import com.aurawave.shared.generated.resources.audio_mode_desc_direct
 import com.aurawave.shared.generated.resources.audio_mode_desc_flat
 import com.aurawave.shared.generated.resources.audio_mode_desc_hall
 import com.aurawave.shared.generated.resources.audio_mode_desc_vocal
+import com.aurawave.shared.generated.resources.audio_mode_device_bluetooth
+import com.aurawave.shared.generated.resources.audio_mode_device_car
+import com.aurawave.shared.generated.resources.audio_mode_device_earbuds
+import com.aurawave.shared.generated.resources.audio_mode_device_headphones
+import com.aurawave.shared.generated.resources.audio_mode_device_soundbar
+import com.aurawave.shared.generated.resources.audio_mode_device_speaker
+import com.aurawave.shared.generated.resources.audio_mode_device_wired
 import com.aurawave.shared.generated.resources.audio_mode_sheet_subtitle
 import com.aurawave.shared.generated.resources.audio_mode_short_bass
 import com.aurawave.shared.generated.resources.audio_mode_short_flat
@@ -184,20 +200,29 @@ fun PlayerAudioTelemetryRow(
         AudioModePickerSheet(
             activeMode = activeMode,
             crystalIntensity = autopilotState.crystalIntensity,
+            activeRoute = autopilotState.activeRoute,
             onDismiss = { showModeSheet = false },
         )
     }
 }
 
 @Composable
-private fun AudioModePickerSheet(
+fun AudioModePickerSheet(
     activeMode: AudioModeSelection,
     crystalIntensity: CrystalIntensity,
     onDismiss: () -> Unit,
+    activeRoute: ActiveAudioRoute = ActiveAudioRoute(),
 ) {
     val haptics = rememberAuraWaveHaptics()
     val sheetState = rememberModalSheetState()
     val modes = AudioModeSelection.entries
+    val sheetSubtitle =
+        if (activeMode == AudioModeSelection.AUTO) {
+            val deviceLabel = stringResource(activeRoute.toSoundBrainDeviceClassId().autoDeviceLabelRes())
+            stringResource(Res.string.audio_mode_auto_status_caption, deviceLabel)
+        } else {
+            stringResource(Res.string.audio_mode_sheet_subtitle)
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -224,9 +249,11 @@ private fun AudioModePickerSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(Res.string.audio_mode_sheet_subtitle),
+                        text = sheetSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 TextButton(onClick = onDismiss) {
@@ -451,6 +478,17 @@ private fun AudioModeSelection.descRes(): StringResource =
         AudioModeSelection.VOCAL -> Res.string.audio_mode_desc_vocal
         AudioModeSelection.BASS -> Res.string.audio_mode_desc_bass
         AudioModeSelection.FLAT -> Res.string.audio_mode_desc_flat
+    }
+
+private fun Int.autoDeviceLabelRes(): StringResource =
+    when (this) {
+        DEVICE_CLASS_SOUNDBAR -> Res.string.audio_mode_device_soundbar
+        DEVICE_CLASS_EARBUDS -> Res.string.audio_mode_device_earbuds
+        DEVICE_CLASS_OVER_EAR -> Res.string.audio_mode_device_headphones
+        DEVICE_CLASS_CAR -> Res.string.audio_mode_device_car
+        DEVICE_CLASS_WIRED_DAC -> Res.string.audio_mode_device_wired
+        DEVICE_CLASS_PHONE_SPEAKER -> Res.string.audio_mode_device_speaker
+        else -> Res.string.audio_mode_device_bluetooth
     }
 
 private fun AudioModeSelection.icon(): ImageVector =

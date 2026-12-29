@@ -63,6 +63,7 @@ import com.aurawave.shared.constants.PureDirectModeKey
 import com.aurawave.shared.constants.CrystalClarityOverrideKey
 import com.aurawave.shared.constants.CrystalIntensityKey
 import com.aurawave.shared.constants.DeviceAudioMemoryJsonKey
+import com.aurawave.shared.constants.RouteAudioToSoundBrainKey
 import com.aurawave.shared.constants.StudioDspEnabledKey
 import com.aurawave.shared.constants.StudioDspPresetKey
 import com.aurawave.shared.constants.UltraAutopilotConfiguredKey
@@ -558,6 +559,7 @@ class Settings(
     var pureDirectMode by preference(PureDirectModeKey, false)
     var studioDspEnabled by preference(StudioDspEnabledKey, false)
     var studioDspPreset by preference(StudioDspPresetKey, StudioDspPreset.REFERENCE_FLAT)
+    var routeAudioToSoundBrain by preference(RouteAudioToSoundBrainKey, true)
     var crystalClarityOverride by preference(CrystalClarityOverrideKey, "AUTO")
     var crystalIntensity by preference(CrystalIntensityKey, "STUDIO")
     var deviceAudioMemoryJson by preference(DeviceAudioMemoryJsonKey, "")
@@ -1710,6 +1712,7 @@ class Settings(
                     LosslessRegistryCacheJsonKey,
                     LosslessRegistrySyncedAtMsKey,
                     PlayAlongsideOtherAppsKey,
+                    RouteAudioToSoundBrainKey,
                     "knownUploadIdsJson",
                     "hasNewUploads",
                     "desktopOnboardingComplete",

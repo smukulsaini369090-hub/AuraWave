@@ -27,6 +27,17 @@ internal class NormalizationAudioProcessor(
     var normalizationGain: Float = 1f
         private set
 
+    @Volatile
+    var bypassedForBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bridgeResetPending = true
+        }
+
+    @Volatile private var bridgeResetPending = false
+    private var lastBypassState = false
+
     private var streamResource: PlaybackResource? = null
     private var isFloatEncoding = false
 
@@ -40,11 +51,12 @@ internal class NormalizationAudioProcessor(
         val pureDirect = AudiophileAutopilot.effectivePureDirect()
         // Crystal Clarity owns dynamic loudness maximization; avoid double-compression before it during normal playback.
         val bypassForCrystal = AudiophileAutopilot.effectiveCrystalClarityParams().enabled && !applyAtSplice
-        val rawGain = if (pureDirect || bypassForCrystal) 1f else gain(resource)
+        val bridged = bypassedForBridge
+        val rawGain = if (pureDirect || bypassForCrystal || bridged) 1f else gain(resource)
         normalizationGain = rawGain
         streamGain =
             when {
-                pureDirect || bypassForCrystal -> 1f
+                pureDirect || bypassForCrystal || bridged -> 1f
                 streamResource == null || streamResource === resource -> rawGain
                 else -> gain(streamResource)
             }
@@ -54,12 +66,14 @@ internal class NormalizationAudioProcessor(
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         pendingInput = AudioProcessor.EMPTY_BUFFER
         pendingOutput = AudioProcessor.EMPTY_BUFFER
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         // The next item's PCM can reach the sink before the playlist transition reaches the app.
         val nextStreamResource = streamMetadata.playbackResource()
         if (streamResource !== nextStreamResource) {
             streamResource = nextStreamResource
-            refreshGain()
         }
+        refreshGain()
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -75,7 +89,7 @@ internal class NormalizationAudioProcessor(
 
     var applyAtSplice = false
 
-    val spliceGain get() = if (applyAtSplice) streamGain else 1f
+    val spliceGain get() = if (applyAtSplice && !bypassedForBridge) streamGain else 1f
 
     fun normalizeMix(pcm: ByteBuffer) {
         val gain = spliceGain
@@ -99,7 +113,14 @@ internal class NormalizationAudioProcessor(
         }
         // An empty replaceOutputBuffer() can return the shared EMPTY_BUFFER that is also our input.
         if (!inputBuffer.hasRemaining()) return
-        val gain = if (applyAtSplice) 1f else streamGain
+        val pendingReset = bridgeResetPending
+        if (pendingReset) bridgeResetPending = false
+        val bridged = bypassedForBridge
+        if (pendingReset || bridged != lastBypassState) {
+            lastBypassState = bridged
+            refreshGain()
+        }
+        val gain = if (applyAtSplice || bridged) 1f else streamGain
         if (gain == 1f) {
             pendingInput = inputBuffer
             pendingOutput = passthrough.of(inputBuffer)
@@ -148,6 +169,8 @@ internal class NormalizationAudioProcessor(
     override fun onReset() {
         applyAtSplice = false
         isFloatEncoding = false
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         pendingInput = AudioProcessor.EMPTY_BUFFER
         pendingOutput = AudioProcessor.EMPTY_BUFFER
         passthrough.reset()

@@ -6362,6 +6362,14 @@
     <string name="audio_mode_summary">Automatically tunes clarity, volume balance, and protection for every song and speaker.</string>
     <string name="audio_mode_crystal">Crystal Clarity</string>
     <string name="audio_mode_sheet_subtitle">Automatic by default, or pick a sound mode for this output.</string>
+    <string name="audio_mode_auto_status_caption">Adapting automatically · %1$s</string>
+    <string name="audio_mode_device_soundbar">Soundbar</string>
+    <string name="audio_mode_device_earbuds">Earbuds</string>
+    <string name="audio_mode_device_headphones">Headphones</string>
+    <string name="audio_mode_device_car">Car Audio</string>
+    <string name="audio_mode_device_wired">Wired Audio</string>
+    <string name="audio_mode_device_speaker">Phone Speaker</string>
+    <string name="audio_mode_device_bluetooth">Bluetooth</string>
     <string name="audio_mode_tap_cd">Audio mode: %1$s. Tap to change</string>
     <string name="audio_mode_desc_auto">Adapts automatically to each song and speaker</string>
     <string name="audio_mode_desc_crystal">Vocal focus and clean loud output</string>

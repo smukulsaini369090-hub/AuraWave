@@ -66,6 +66,8 @@ internal class StudioDspManager(
     private var preferredBitPerfectDevice: AudioDeviceInfo? = null
     private var preferredBitPerfectAttributes: AudioAttributes? = null
 
+    @Volatile var bypassedForBridge: Boolean = false
+
     fun attachToSession(
         audioSessionId: Int,
         sampleRateHz: Int? = null,
@@ -81,6 +83,7 @@ internal class StudioDspManager(
         val canAttachEffect =
             normalized > 0 &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                !bypassedForBridge &&
                 !AudiophileAutopilot.effectivePureDirect() &&
                 AudiophileAutopilot.effectiveDspEnabled()
         if (canAttachEffect) {
@@ -90,6 +93,14 @@ internal class StudioDspManager(
     }
 
     fun applyCurrentSettings(sampleRateHz: Int? = null) {
+        if (bypassedForBridge) {
+            updateUsbBitPerfectRouting(false, sampleRateHz)
+            releaseEffect()
+            if (BuildConfig.DEBUG) {
+                Timber.tag(TAG).d("applyDSP bypassed hardware DynamicsProcessing & USB mixer while bridged to SoundBrain")
+            }
+            return
+        }
         val pureDirect = AudiophileAutopilot.effectivePureDirect()
         val bitPerfectEligible = AudiophileAutopilot.effectiveBitPerfectEligible()
         val dspEnabled = !pureDirect && AudiophileAutopilot.effectiveDspEnabled()
