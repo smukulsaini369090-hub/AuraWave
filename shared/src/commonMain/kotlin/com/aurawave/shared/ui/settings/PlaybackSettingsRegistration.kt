@@ -33,9 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aurawave.shared.audio.AudioModeSelection
 import com.aurawave.shared.audio.AudiophileAutopilot
 import com.aurawave.shared.audio.AutoEqParametricParser
 import com.aurawave.shared.audio.AutoEqParseResult
+import com.aurawave.shared.audio.CrystalIntensity
 import com.aurawave.shared.audio.DeviceCalibrationStore
 import com.aurawave.shared.audio.DeviceSubType
 import com.aurawave.shared.audio.SongAcousticProfile
@@ -74,17 +76,25 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             SettingsChoice("AUTO", stringResource(Res.string.audio_quality_auto)),
             SettingsChoice("HIGH", stringResource(Res.string.audio_quality_high)),
         )
+    val autopilotState by AudiophileAutopilot.state.collectAsState()
     val audioModeChoices =
         listOf(
-            SettingsChoice("AUTO", stringResource(Res.string.audio_mode_auto)),
-            SettingsChoice("PURE_DIRECT", stringResource(Res.string.pure_direct_short)),
+            SettingsChoice(AudioModeSelection.AUTO.name, stringResource(Res.string.audio_mode_auto)),
+            SettingsChoice(AudioModeSelection.CRYSTAL.name, stringResource(Res.string.audio_mode_crystal)),
+            SettingsChoice(AudioModeSelection.PURE_DIRECT.name, stringResource(Res.string.pure_direct_short)),
+            SettingsChoice(AudioModeSelection.CONCERT_HALL.name, stringResource(Res.string.ultra_profile_concert_hall)),
+            SettingsChoice(AudioModeSelection.VOCAL.name, stringResource(Res.string.ultra_profile_clarity)),
+            SettingsChoice(AudioModeSelection.BASS.name, stringResource(Res.string.ultra_profile_bass)),
+            SettingsChoice(AudioModeSelection.FLAT.name, stringResource(Res.string.ultra_profile_flat)),
         )
-    val selectedAudioModeId =
-        if (!settings.audiophileAutopilotEnabled && settings.pureDirectMode) {
-            "PURE_DIRECT"
-        } else {
-            "AUTO"
-        }
+    val selectedAudioMode = AudiophileAutopilot.currentAudioMode(autopilotState)
+    val selectedAudioModeId = selectedAudioMode.name
+    val crystalStrengthChoices =
+        listOf(
+            SettingsChoice(CrystalIntensity.LIGHT.name, stringResource(Res.string.crystal_strength_light)),
+            SettingsChoice(CrystalIntensity.STUDIO.name, stringResource(Res.string.crystal_strength_studio)),
+            SettingsChoice(CrystalIntensity.EXTREME.name, stringResource(Res.string.crystal_strength_extreme)),
+        )
     val audioClarityChoices =
         listOf(
             SettingsChoice(AudioClarityMode.UNBEATABLE.name, stringResource(Res.string.audio_clarity_unbeatable)),
@@ -360,18 +370,26 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 selectedChoiceId = selectedAudioModeId,
                 description = stringResource(Res.string.audio_mode_summary),
             ) { choiceId ->
-                if (choiceId == "PURE_DIRECT") {
-                    AudiophileAutopilot.setPureDirect(true)
-                } else {
-                    AudiophileAutopilot.enableAuto()
-                }
+                AudiophileAutopilot.selectAudioMode(AudioModeSelection.valueOf(choiceId))
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+            }
+            if (selectedAudioMode == AudioModeSelection.CRYSTAL) {
+                choice(
+                    id = "crystalStrength",
+                    title = stringResource(Res.string.crystal_strength_title),
+                    valueLabel = crystalStrengthChoices.first { it.id == autopilotState.crystalIntensity.name }.label,
+                    choices = crystalStrengthChoices,
+                    selectedChoiceId = autopilotState.crystalIntensity.name,
+                ) { choiceId ->
+                    AudiophileAutopilot.setCrystalIntensity(CrystalIntensity.valueOf(choiceId), enableIfDisabled = true)
+                    host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
+                }
             }
             custom(
                 id = "activeAudioDeviceCard",
                 title = stringResource(Res.string.audio_active_device_title),
             ) { _ ->
-                ActiveAudioDeviceSettingsCard(isPureDirect = selectedAudioModeId == "PURE_DIRECT")
+                ActiveAudioDeviceSettingsCard(activeMode = selectedAudioMode)
             }
             if (settings.devtoolsUnlocked) {
                 switch(
@@ -682,7 +700,7 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
 }
 
 @Composable
-private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
+private fun ActiveAudioDeviceSettingsCard(activeMode: AudioModeSelection) {
     val autopilotState by AudiophileAutopilot.state.collectAsState()
     val calibration by DeviceCalibrationStore.state.collectAsState()
     val pickerHost = LocalAutoEqProfilePicker.current
@@ -690,6 +708,7 @@ private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
     val haptics = rememberAuraWaveHaptics()
     var showRoomSheet by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf(false) }
+    val isPureDirect = activeMode == AudioModeSelection.PURE_DIRECT
 
     val launchPicker =
         pickerHost?.rememberLauncher { fileName, content ->
@@ -708,26 +727,41 @@ private fun ActiveAudioDeviceSettingsCard(isPureDirect: Boolean) {
     val route = autopilotState.activeRoute
     val deviceLabel = route.label.ifBlank { stringResource(Res.string.device_precision_default_device) }
     val statusText =
-        if (isPureDirect) {
-            stringResource(Res.string.audio_device_pure_direct_status)
-        } else {
-            stringResource(
-                when (route.subType) {
-                    DeviceSubType.CAR_ANDROID_AUTO,
-                    DeviceSubType.BT_CAR_HIGH_CONF,
-                    -> Res.string.audio_device_class_car
+        when (activeMode) {
+            AudioModeSelection.PURE_DIRECT -> stringResource(Res.string.audio_device_pure_direct_status)
+            AudioModeSelection.AUTO ->
+                stringResource(
+                    when (route.subType) {
+                        DeviceSubType.CAR_ANDROID_AUTO,
+                        DeviceSubType.BT_CAR_HIGH_CONF,
+                        -> Res.string.audio_device_class_car
 
-                    DeviceSubType.BT_SOUNDBAR_HIGH_CONF -> Res.string.audio_device_class_soundbar
-                    DeviceSubType.HOME_AUDIO_ARC -> Res.string.audio_device_class_home_audio
-                    DeviceSubType.BT_HEADPHONES -> Res.string.audio_device_class_bt_headphones
-                    DeviceSubType.BT_GENERIC -> Res.string.audio_device_class_bt_generic
-                    DeviceSubType.WIRED_HEADPHONES -> Res.string.audio_device_class_wired
-                    DeviceSubType.USB_DAC -> Res.string.audio_device_class_usb_dac
-                    DeviceSubType.SPEAKER_STEREO,
-                    DeviceSubType.SPEAKER_MONO,
-                    -> Res.string.audio_device_class_speaker
-                },
-            )
+                        DeviceSubType.BT_SOUNDBAR_HIGH_CONF -> Res.string.audio_device_class_soundbar
+                        DeviceSubType.HOME_AUDIO_ARC -> Res.string.audio_device_class_home_audio
+                        DeviceSubType.BT_HEADPHONES -> Res.string.audio_device_class_bt_headphones
+                        DeviceSubType.BT_GENERIC -> Res.string.audio_device_class_bt_generic
+                        DeviceSubType.WIRED_HEADPHONES -> Res.string.audio_device_class_wired
+                        DeviceSubType.USB_DAC -> Res.string.audio_device_class_usb_dac
+                        DeviceSubType.SPEAKER_STEREO,
+                        DeviceSubType.SPEAKER_MONO,
+                        -> Res.string.audio_device_class_speaker
+                    },
+                )
+
+            AudioModeSelection.CRYSTAL ->
+                stringResource(Res.string.audio_device_manual_mode_status, stringResource(Res.string.audio_mode_crystal))
+
+            AudioModeSelection.CONCERT_HALL ->
+                stringResource(Res.string.audio_device_manual_mode_status, stringResource(Res.string.ultra_profile_concert_hall))
+
+            AudioModeSelection.VOCAL ->
+                stringResource(Res.string.audio_device_manual_mode_status, stringResource(Res.string.ultra_profile_clarity))
+
+            AudioModeSelection.BASS ->
+                stringResource(Res.string.audio_device_manual_mode_status, stringResource(Res.string.ultra_profile_bass))
+
+            AudioModeSelection.FLAT ->
+                stringResource(Res.string.audio_device_manual_mode_status, stringResource(Res.string.ultra_profile_flat))
         }
     val hasRoomActive = calibration.roomEqEnabled && calibration.roomEqProfile?.bands?.isNotEmpty() == true
     val hasAutoEqActive = calibration.autoEqEnabled && calibration.autoEqProfile?.bands?.isNotEmpty() == true

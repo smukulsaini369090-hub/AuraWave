@@ -42,6 +42,16 @@ enum class SongAcousticProfile {
     STUDIO_BALANCED,
 }
 
+enum class AudioModeSelection {
+    AUTO,
+    CRYSTAL,
+    PURE_DIRECT,
+    CONCERT_HALL,
+    VOCAL,
+    BASS,
+    FLAT,
+}
+
 data class AutopilotDecision(
     val pureDirect: Boolean = false,
     val dspEnabled: Boolean = false,
@@ -362,11 +372,18 @@ object AudiophileAutopilot {
         dspEnabled: Boolean,
         preset: StudioDspPreset,
     ) {
+        if (pureDirect) {
+            setPureDirect(true)
+            return
+        }
         val route = _state.value.activeRoute
+        Settings.shared.audiophileAutopilotEnabled = true
+        Settings.shared.pureDirectMode = false
+        Settings.shared.equalizerEnabled = false
+        Settings.shared.ultraAutopilotConfigured = true
         setCrystalOverrideSafe(CRYSTAL_OVERRIDE_AUTO)
         val choice =
             when {
-                pureDirect -> DeviceAudioChoice.PURE_DIRECT
                 !dspEnabled -> DeviceAudioChoice.FLAT
                 preset == StudioDspPreset.CONCERT_HALL -> DeviceAudioChoice.CONCERT_HALL
                 preset == StudioDspPreset.STUDIO_VOCAL_CLARITY -> DeviceAudioChoice.VOCAL
@@ -377,7 +394,7 @@ object AudiophileAutopilot {
         manualOverride =
             ManualSessionOverride(
                 deviceKey = route.deviceKey,
-                pureDirect = pureDirect,
+                pureDirect = false,
                 dspEnabled = dspEnabled,
                 preset = preset,
             )
@@ -413,6 +430,13 @@ object AudiophileAutopilot {
 
     fun setCrystalClarityEnabled(enabled: Boolean) {
         val route = _state.value.activeRoute
+        if (enabled) {
+            manualOverride = null
+            Settings.shared.audiophileAutopilotEnabled = true
+            Settings.shared.pureDirectMode = false
+            Settings.shared.equalizerEnabled = false
+            Settings.shared.ultraAutopilotConfigured = true
+        }
         val nextOverride = if (enabled) CRYSTAL_OVERRIDE_ON else CRYSTAL_OVERRIDE_OFF
         setCrystalOverrideSafe(nextOverride)
         rememberDeviceChoiceSafe(
@@ -421,6 +445,38 @@ object AudiophileAutopilot {
             intensity = readCrystalIntensitySafe(),
         )
         publish()
+    }
+
+    fun currentAudioMode(state: AudiophileAutopilotState = _state.value): AudioModeSelection =
+        when {
+            state.isCrystalManualOverride -> AudioModeSelection.CRYSTAL
+            !state.autopilotEnabled && state.decision.pureDirect -> AudioModeSelection.PURE_DIRECT
+            state.isManualOverride ->
+                when {
+                    state.decision.pureDirect -> AudioModeSelection.PURE_DIRECT
+                    !state.decision.dspEnabled -> AudioModeSelection.FLAT
+                    state.decision.preset == StudioDspPreset.CONCERT_HALL -> AudioModeSelection.CONCERT_HALL
+                    state.decision.preset == StudioDspPreset.STUDIO_VOCAL_CLARITY -> AudioModeSelection.VOCAL
+                    state.decision.preset == StudioDspPreset.DEEP_SUB_BASS -> AudioModeSelection.BASS
+                    else -> AudioModeSelection.FLAT
+                }
+            else -> AudioModeSelection.AUTO
+        }
+
+    fun selectAudioMode(mode: AudioModeSelection) {
+        when (mode) {
+            AudioModeSelection.AUTO -> enableAuto()
+            AudioModeSelection.CRYSTAL -> setCrystalClarityEnabled(true)
+            AudioModeSelection.PURE_DIRECT -> setPureDirect(true)
+            AudioModeSelection.CONCERT_HALL ->
+                setManualOverride(pureDirect = false, dspEnabled = true, preset = StudioDspPreset.CONCERT_HALL)
+            AudioModeSelection.VOCAL ->
+                setManualOverride(pureDirect = false, dspEnabled = true, preset = StudioDspPreset.STUDIO_VOCAL_CLARITY)
+            AudioModeSelection.BASS ->
+                setManualOverride(pureDirect = false, dspEnabled = true, preset = StudioDspPreset.DEEP_SUB_BASS)
+            AudioModeSelection.FLAT ->
+                setManualOverride(pureDirect = false, dspEnabled = false, preset = StudioDspPreset.REFERENCE_FLAT)
+        }
     }
 
     fun enableAuto() {

@@ -8,6 +8,7 @@ package com.aurawave.android.playback
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import com.aurawave.shared.audio.ActiveAudioRoute
+import com.aurawave.shared.audio.AudioModeSelection
 import com.aurawave.shared.audio.AudioRouteCategory
 import com.aurawave.shared.audio.AudiophileAutopilot
 import com.aurawave.shared.audio.Bs2bParams
@@ -27,7 +28,9 @@ import com.aurawave.shared.equalizer.FilterType
 import com.aurawave.shared.equalizer.matchExactAutoEqEntry
 import com.aurawave.shared.model.ArtistTiny
 import com.aurawave.shared.model.SongItem
+import com.aurawave.shared.settings.Settings
 import com.aurawave.shared.youtube.playback.PlaybackResource
+import com.russhwolf.settings.MapSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -252,6 +255,46 @@ class ZeroTouchAutopilotTest {
         assertEquals(SongAcousticProfile.BASS_HEAVY, AudiophileAutopilot.classifySong(song("Afrobeat Boom Bap"), opusResource))
         assertEquals(SongAcousticProfile.LOSSLESS_MASTER, AudiophileAutopilot.classifySong(song("Midnight Drive"), flacResource))
         assertEquals(SongAcousticProfile.STUDIO_BALANCED, AudiophileAutopilot.classifySong(song("Midnight Drive"), opusResource))
+    }
+
+    @Test
+    fun selectAudioModeSwitchesCleanlyAcrossAllSevenModesAndRestoresAuto() {
+        val previousSettings = Settings.sharedOverrideForTest()
+        Settings.replaceSharedForTest(Settings(MapSettings()))
+        try {
+            AudiophileAutopilot.updateRoute(
+                ActiveAudioRoute(AudioRouteCategory.SPEAKER, "Speaker", subType = DeviceSubType.SPEAKER_STEREO),
+            )
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.AUTO)
+            assertEquals(AudioModeSelection.AUTO, AudiophileAutopilot.currentAudioMode())
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.PURE_DIRECT)
+            assertEquals(AudioModeSelection.PURE_DIRECT, AudiophileAutopilot.currentAudioMode())
+            assertTrue(AudiophileAutopilot.effectivePureDirect())
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.CRYSTAL)
+            assertEquals(AudioModeSelection.CRYSTAL, AudiophileAutopilot.currentAudioMode())
+            assertTrue(AudiophileAutopilot.effectiveCrystalClarityParams().enabled)
+            assertFalse(AudiophileAutopilot.effectiveConcertHallParams().enabled)
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.CONCERT_HALL)
+            assertEquals(AudioModeSelection.CONCERT_HALL, AudiophileAutopilot.currentAudioMode())
+            assertTrue(AudiophileAutopilot.effectiveConcertHallParams().enabled)
+            assertFalse(AudiophileAutopilot.effectiveCrystalClarityParams().enabled)
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.VOCAL)
+            assertEquals(AudioModeSelection.VOCAL, AudiophileAutopilot.currentAudioMode())
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.BASS)
+            assertEquals(AudioModeSelection.BASS, AudiophileAutopilot.currentAudioMode())
+
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.FLAT)
+            assertEquals(AudioModeSelection.FLAT, AudiophileAutopilot.currentAudioMode())
+            assertFalse(AudiophileAutopilot.effectiveDspEnabled())
+        } finally {
+            AudiophileAutopilot.selectAudioMode(AudioModeSelection.AUTO)
+            Settings.replaceSharedForTest(previousSettings)
+        }
     }
 
     private fun runCrystal(
