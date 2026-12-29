@@ -1103,20 +1103,6 @@ fun AuraWaveApp(
                     }
                 }
             }
-        val soundBrainBridgeHost =
-            remember(context) {
-                object : com.aurawave.shared.ui.equalizer.SoundBrainBridgeHost {
-                    override val connected = com.aurawave.android.playback.SoundBrainBridgeClient.connectedFlow
-
-                    override fun onToggleChanged(enabled: Boolean) {
-                        com.aurawave.android.playback.SoundBrainBridgeClient.syncEnabledState(context, enabled)
-                    }
-
-                    override fun openSoundBrainApp() {
-                        com.aurawave.android.playback.SoundBrainBridgeClient.openSoundBrainApp(context)
-                    }
-                }
-            }
         NavigationContentProvider(
             miniPlayerTargetContentInset,
             LocalTvAppHasFocus provides tvAppHasFocusProvider,
@@ -1139,7 +1125,6 @@ fun AuraWaveApp(
             LocalPlaylistAdder provides addToPlaylist,
             com.aurawave.shared.ui.equalizer.LocalAutoEqProfilePicker provides autoEqProfilePickerHost,
             com.aurawave.shared.ui.equalizer.LocalRoomCalibrationHost provides roomCalibrationHost,
-            com.aurawave.shared.ui.equalizer.LocalSoundBrainBridgeHost provides soundBrainBridgeHost,
         ) {
             val appAccountButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 val accountName = authManager.accountName
@@ -2214,6 +2199,103 @@ fun AuraWaveApp(
                                 ).zIndex(100f),
                     ) { snackbarData ->
                         DynamicNotificationPill(snackbarData)
+                    }
+
+                    val advisorUiState by com.aurawave.shared.audio.SmartAudioAdvisor.uiState.collectAsStateWithLifecycle()
+                    val advisorAutopilotState by com.aurawave.shared.audio.AudiophileAutopilot.state.collectAsStateWithLifecycle()
+                    val advisorPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle(initialValue = false)
+                    val advisorSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+                    var showSmartAudioModeSheet by remember { mutableStateOf(false) }
+
+                    LaunchedEffect(advisorAutopilotState.activeRoute.deviceKey) {
+                        com.aurawave.shared.audio.SmartAudioAdvisor.onRouteChanged(
+                            route = advisorAutopilotState.activeRoute,
+                            onAutoApplyMode = { mode ->
+                                com.aurawave.shared.audio.AudiophileAutopilot.selectAudioMode(mode)
+                            },
+                        )
+                    }
+
+                    LaunchedEffect(advisorPlaying, advisorSong?.id, advisorAutopilotState.activeRoute.deviceKey) {
+                        if (!advisorPlaying || advisorSong == null) return@LaunchedEffect
+                        val audioMgr = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+                        while (true) {
+                            kotlinx.coroutines.delay(1_500L)
+                            val curVol = audioMgr?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0
+                            val maxVol = audioMgr?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
+                            val volFrac = curVol.toFloat() / maxVol.toFloat()
+                            val telemetry = com.aurawave.android.playback.SoundBrainBridgeClient.readTelemetrySnapshot()
+                            val curState = com.aurawave.shared.audio.AudiophileAutopilot.state.value
+                            com.aurawave.shared.audio.SmartAudioAdvisor.recordPlaybackObservation(
+                                route = curState.activeRoute,
+                                songId = advisorSong?.id,
+                                songProfile = curState.songProfile,
+                                volumeFraction = volFrac,
+                                deltaMs = 1_500L,
+                                telemetry = telemetry,
+                            )
+                        }
+                    }
+
+                    com.aurawave.shared.ui.components.SmartAudioSuggestionOverlay(
+                        suggestion = advisorUiState.activeSuggestion,
+                        notice = advisorUiState.activeNotice,
+                        onTurnOn = { suggestion ->
+                            com.aurawave.shared.audio.SmartAudioAdvisor.approveSuggestion(
+                                suggestion = suggestion,
+                                onEnableEnhancedEngine = {
+                                    Settings.shared.routeAudioToSoundBrain = true
+                                    com.aurawave.android.playback.SoundBrainBridgeClient.syncEnabledState(context, true)
+                                },
+                                onApplyMode = { mode ->
+                                    com.aurawave.shared.audio.AudiophileAutopilot.selectAudioMode(mode)
+                                },
+                            )
+                        },
+                        onExploreModes = {
+                            advisorUiState.activeSuggestion?.let { s ->
+                                com.aurawave.shared.audio.SmartAudioAdvisor.dismissSuggestion(s.deviceKey, neverAskAgain = false)
+                            }
+                            showSmartAudioModeSheet = true
+                        },
+                        onDismiss = { suggestion, neverAsk ->
+                            com.aurawave.shared.audio.SmartAudioAdvisor.dismissSuggestion(
+                                deviceKey = suggestion.deviceKey,
+                                neverAskAgain = neverAsk,
+                            )
+                        },
+                        onDismissNotice = com.aurawave.shared.audio.SmartAudioAdvisor::dismissNotice,
+                        modifier =
+                            Modifier
+                                .align(
+                                    if (isPlayerExpandedOrExpanding) {
+                                        Alignment.TopCenter
+                                    } else {
+                                        Alignment.BottomCenter
+                                    },
+                                ).windowInsetsPadding(
+                                    if (isPlayerExpandedOrExpanding) {
+                                        WindowInsets.statusBars
+                                            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                                            .union(horizontalSystemBars.only(WindowInsetsSides.Horizontal))
+                                    } else {
+                                        horizontalSystemBars.only(WindowInsetsSides.Horizontal)
+                                    },
+                                ).padding(
+                                    if (isPlayerExpandedOrExpanding) {
+                                        PaddingValues(top = 64.dp)
+                                    } else {
+                                        PaddingValues(bottom = miniPlayerCollapsedBound + 16.dp)
+                                    },
+                                ).zIndex(99f),
+                    )
+
+                    if (showSmartAudioModeSheet) {
+                        com.aurawave.shared.ui.components.AudioModePickerSheet(
+                            activeMode = com.aurawave.shared.audio.AudiophileAutopilot.currentAudioMode(advisorAutopilotState),
+                            crystalIntensity = advisorAutopilotState.crystalIntensity,
+                            onDismiss = { showSmartAudioModeSheet = false },
+                        )
                     }
 
                     PopupVisibility(visible = showContinuePlaybackPrompt) {

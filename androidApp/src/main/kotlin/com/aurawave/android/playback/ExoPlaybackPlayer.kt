@@ -68,6 +68,7 @@ import com.aurawave.shared.audio.DeviceSubType
 import com.aurawave.shared.audio.MirrorRegistrySyncer
 import com.aurawave.shared.audio.SavedDeviceEqBand
 import com.aurawave.shared.audio.SavedDeviceEqProfile
+import com.aurawave.shared.audio.toDspModeId
 import com.aurawave.shared.deviceconnect.DcLocalPlaybackState
 import com.aurawave.shared.deviceconnect.DeviceConnectControllerClock
 import com.aurawave.shared.equalizer.AudioSpectrumMeter
@@ -1327,8 +1328,24 @@ class ExoPlaybackPlayer(
             startup.await()
             SoundBrainBridgeClient.connectedFlow
                 .drop(1)
-                .collect {
+                .collect { connected ->
+                    if (connected) {
+                        val activeMode = AudiophileAutopilot.currentAudioMode(AudiophileAutopilot.state.value)
+                        SoundBrainBridgeClient.setAudioMode(activeMode.toDspModeId())
+                    }
                     applyAudioPreferences()
+                }
+        }
+        scope.launch {
+            startup.await()
+            AudiophileAutopilot.setAudioModeChangeListener { mode ->
+                SoundBrainBridgeClient.setAudioMode(mode.toDspModeId())
+            }
+            AudiophileAutopilot.state
+                .map { AudiophileAutopilot.currentAudioMode(it) }
+                .distinctUntilChanged()
+                .collect { mode ->
+                    SoundBrainBridgeClient.setAudioMode(mode.toDspModeId())
                 }
         }
         scope.launch {

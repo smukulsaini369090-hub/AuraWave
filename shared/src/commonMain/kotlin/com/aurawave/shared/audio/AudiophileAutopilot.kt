@@ -52,6 +52,28 @@ enum class AudioModeSelection {
     FLAT,
 }
 
+fun AudioModeSelection.toDspModeId(): Int =
+    when (this) {
+        AudioModeSelection.AUTO -> 0
+        AudioModeSelection.CRYSTAL -> 1
+        AudioModeSelection.PURE_DIRECT -> 2
+        AudioModeSelection.CONCERT_HALL -> 3
+        AudioModeSelection.VOCAL -> 4
+        AudioModeSelection.BASS -> 5
+        AudioModeSelection.FLAT -> 6
+    }
+
+fun audioModeSelectionFromDspModeId(modeId: Int): AudioModeSelection =
+    when (modeId) {
+        1 -> AudioModeSelection.CRYSTAL
+        2 -> AudioModeSelection.PURE_DIRECT
+        3 -> AudioModeSelection.CONCERT_HALL
+        4 -> AudioModeSelection.VOCAL
+        5 -> AudioModeSelection.BASS
+        6 -> AudioModeSelection.FLAT
+        else -> AudioModeSelection.AUTO
+    }
+
 data class AutopilotDecision(
     val pureDirect: Boolean = false,
     val dspEnabled: Boolean = false,
@@ -130,6 +152,13 @@ object AudiophileAutopilot {
     private var manualOverride: ManualSessionOverride? = null
     private var playbackSpeed: Float = 1f
     private var playbackPitch: Float = 1f
+
+    @kotlin.concurrent.Volatile
+    private var audioModeChangeListener: ((AudioModeSelection) -> Unit)? = null
+
+    fun setAudioModeChangeListener(listener: ((AudioModeSelection) -> Unit)?) {
+        audioModeChangeListener = listener
+    }
 
     fun updatePlaybackParameters(
         speed: Float,
@@ -477,6 +506,7 @@ object AudiophileAutopilot {
             AudioModeSelection.FLAT ->
                 setManualOverride(pureDirect = false, dspEnabled = false, preset = StudioDspPreset.REFERENCE_FLAT)
         }
+        audioModeChangeListener?.invoke(mode)
     }
 
     fun enableAuto() {

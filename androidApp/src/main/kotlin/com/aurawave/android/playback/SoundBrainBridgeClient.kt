@@ -41,7 +41,7 @@ internal object SoundBrainBridgeProtocol {
     const val SERVICE_CLASS_NAME = "com.soundbrain.app.bridge.SoundBrainBridgeService"
 
     const val HEADER_BYTES = 64
-    const val RING_CAPACITY_FRAMES = 131_072
+    const val RING_CAPACITY_FRAMES = 8_192
     const val RING_MASK = RING_CAPACITY_FRAMES - 1
     const val CHANNEL_COUNT = 2
     const val BYTES_PER_SAMPLE = 4
@@ -269,6 +269,8 @@ object SoundBrainBridgeClient {
 
     @Volatile private var lastPlayingState = false
 
+    @Volatile private var lastAudioModeId = 0
+
     @Volatile private var pendingFlushEpoch = 0L
 
     @Volatile private var pendingFlushStartedMs = 0L
@@ -311,10 +313,14 @@ object SoundBrainBridgeClient {
                         }
                 }
                 _connectedFlow.value = true
-                Timber.tag(TAG).i("Connected to SoundBrain bridge service")
+                Timber.tag(TAG).i("Connected to SoundBrain audio engine")
+                val modeId = lastAudioModeId
                 val meta = lastMetadata
-                if (meta != null) {
-                    ipcScope.launch { pushMetadataInternal(meta) }
+                ipcScope.launch {
+                    pushAudioModeInternal(modeId)
+                    if (meta != null) {
+                        pushMetadataInternal(meta)
+                    }
                 }
             }
 
@@ -543,6 +549,29 @@ object SoundBrainBridgeClient {
         }
     }
 
+    fun setAudioMode(modeId: Int) {
+        val safeMode = modeId.coerceIn(0, 6)
+        lastAudioModeId = safeMode
+        if (!isConnected()) return
+        ipcScope.launch { pushAudioModeInternal(safeMode) }
+    }
+
+    fun getActiveAudioMode(): Int? {
+        val service = bridge ?: return null
+        return synchronized(ipcLock) {
+            if (bridge !== service) return@synchronized null
+            runCatching { service.activeAudioMode }.getOrNull()
+        }
+    }
+
+    fun readTelemetrySnapshot(): FloatArray? {
+        val service = bridge ?: return null
+        return synchronized(ipcLock) {
+            if (bridge !== service) return@synchronized null
+            runCatching { service.readTelemetrySnapshot() }.getOrNull()
+        }
+    }
+
     internal fun updateMetadata(
         title: String,
         artist: String,
@@ -572,6 +601,17 @@ object SoundBrainBridgeClient {
     internal fun onSessionFailure(reason: String) {
         Timber.tag(TAG).w("Tearing down SoundBrain bridge session (%s); resuming local playback", reason)
         closeAndClearSession(notifyRemote = false)
+    }
+
+    private fun pushAudioModeInternal(modeId: Int) {
+        val service = bridge ?: return
+        synchronized(ipcLock) {
+            if (bridge !== service) return
+            runCatching { service.setAudioMode(modeId) }
+                .onFailure { error ->
+                    Timber.tag(TAG).w(error, "SoundBrain setAudioMode(%d) failed", modeId)
+                }
+        }
     }
 
     private fun pushMetadataInternal(metadata: SoundBrainTrackMetadata) {
@@ -723,6 +763,9 @@ object SoundBrainBridgeClient {
                     client.pendingFlushEpoch = initialEpoch
                     client.pendingFlushStartedMs = 0L
                     client.activeSession = MappedSession(sampleRate, channelCount, sharedMemory, mapped)
+                }
+                client.lastMetadata?.let { meta ->
+                    client.ipcScope.launch { client.pushMetadataInternal(meta) }
                 }
                 Timber.tag(TAG).i("Opened SoundBrain SharedMemory session (%d Hz, %d ch)", sampleRate, channelCount)
                 return true

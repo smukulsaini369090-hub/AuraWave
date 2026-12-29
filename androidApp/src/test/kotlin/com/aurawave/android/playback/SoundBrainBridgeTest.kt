@@ -26,8 +26,8 @@ class SoundBrainBridgeTest {
     @Test
     fun headerLayoutAndTotalSizeMatchSharedContract() {
         assertEquals(64, SoundBrainBridgeProtocol.HEADER_BYTES)
-        assertEquals(131_072, SoundBrainBridgeProtocol.RING_CAPACITY_FRAMES)
-        assertEquals(1_048_640, SoundBrainBridgeProtocol.TOTAL_SHARED_MEMORY_BYTES)
+        assertEquals(8_192, SoundBrainBridgeProtocol.RING_CAPACITY_FRAMES)
+        assertEquals(65_600, SoundBrainBridgeProtocol.TOTAL_SHARED_MEMORY_BYTES)
         assertEquals(0x5342425249444731L, SoundBrainBridgeProtocol.HEADER_MAGIC)
         assertEquals(0, SoundBrainBridgeProtocol.OFF_WRITE_FRAME)
         assertEquals(8, SoundBrainBridgeProtocol.OFF_READ_FRAME)

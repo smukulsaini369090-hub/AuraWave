@@ -53,7 +53,6 @@ import com.aurawave.shared.settings.StudioDspPreset
 import com.aurawave.shared.ui.components.mixingTitle
 import com.aurawave.shared.ui.equalizer.LocalAutoEqProfilePicker
 import com.aurawave.shared.ui.equalizer.LocalRoomCalibrationHost
-import com.aurawave.shared.ui.equalizer.LocalSoundBrainBridgeHost
 import com.aurawave.shared.ui.equalizer.RoomCalibrationSheet
 import com.aurawave.shared.ui.haptics.HapticEvent
 import com.aurawave.shared.ui.haptics.rememberAuraWaveHaptics
@@ -391,35 +390,6 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 title = stringResource(Res.string.audio_active_device_title),
             ) { _ ->
                 ActiveAudioDeviceSettingsCard(activeMode = selectedAudioMode)
-            }
-            if (host.platform == SettingsPlatform.ANDROID) {
-                val soundBrainHost = LocalSoundBrainBridgeHost.current
-                val soundBrainConnected = soundBrainHost?.connected?.collectAsState()?.value == true
-                switch(
-                    id = "routeAudioToSoundBrain",
-                    title = stringResource(Res.string.route_audio_to_soundbrain_title),
-                    description =
-                        stringResource(
-                            when {
-                                !settings.routeAudioToSoundBrain -> Res.string.route_audio_to_soundbrain_summary
-                                soundBrainConnected -> Res.string.route_audio_to_soundbrain_connected
-                                else -> Res.string.route_audio_to_soundbrain_waiting
-                            },
-                        ),
-                    checked = settings.routeAudioToSoundBrain,
-                ) { enabled ->
-                    settings.routeAudioToSoundBrain = enabled
-                    soundBrainHost?.onToggleChanged(enabled)
-                    host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
-                }
-                if (soundBrainHost != null) {
-                    action(
-                        id = "openSoundBrain",
-                        title = stringResource(Res.string.open_soundbrain_action),
-                        description = stringResource(Res.string.open_soundbrain_action_summary),
-                        onClick = soundBrainHost::openSoundBrainApp,
-                    )
-                }
             }
             if (settings.devtoolsUnlocked) {
                 switch(

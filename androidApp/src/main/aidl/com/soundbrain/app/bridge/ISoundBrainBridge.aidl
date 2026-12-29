@@ -9,4 +9,7 @@ interface ISoundBrainBridge {
     void updateMetadata(String title, String artist, String artworkUri, long durationMs);
     void closeSession();
     boolean isReady();
+    void setAudioMode(int modeId);
+    int getActiveAudioMode();
+    float[] readTelemetrySnapshot();
 }

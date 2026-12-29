@@ -59,17 +59,3 @@ interface RoomCalibrationHost {
 }
 
 val LocalRoomCalibrationHost = staticCompositionLocalOf<RoomCalibrationHost?> { null }
-
-/**
- * Pure-KMP host hook letting Android expose opt-in SoundBrain live PCM bridge state
- * and launcher action inside Settings -> Sound without adding Android imports to `shared`.
- */
-interface SoundBrainBridgeHost {
-    val connected: StateFlow<Boolean>
-
-    fun onToggleChanged(enabled: Boolean)
-
-    fun openSoundBrainApp()
-}
-
-val LocalSoundBrainBridgeHost = staticCompositionLocalOf<SoundBrainBridgeHost?> { null }

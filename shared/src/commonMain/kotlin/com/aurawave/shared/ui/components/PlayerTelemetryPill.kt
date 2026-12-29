@@ -190,7 +190,7 @@ fun PlayerAudioTelemetryRow(
 }
 
 @Composable
-private fun AudioModePickerSheet(
+fun AudioModePickerSheet(
     activeMode: AudioModeSelection,
     crystalIntensity: CrystalIntensity,
     onDismiss: () -> Unit,
