@@ -70,6 +70,8 @@ internal class SilenceSkippingSupport(
     private val bs2bCrossfeed: Bs2bCrossfeedAudioProcessor? = null,
 ) {
     @Volatile var audioOffloadPreferences: AudioOffloadPreferences = AudioOffloadPreferences.DEFAULT
+
+    @Volatile var allowSoundBrainBridge: Boolean = false
     private val mixing get() = splice?.mixing == true
     private val skipSilence
         get() =
@@ -139,7 +141,8 @@ internal class SilenceSkippingSupport(
                             )
                         },
                     )
-                return if (splice != null) AutomixAudioSink(sink, splice) else sink
+                val bridgeSink = SoundBrainBridgeAudioSink(sink, isBridgeAllowed = { allowSoundBrainBridge })
+                return if (splice != null) AutomixAudioSink(bridgeSink, splice) else bridgeSink
             }
 
             override fun buildAudioRenderers(

@@ -6486,4 +6486,11 @@
     <string name="room_cal_after_legend">After (EQ)</string>
     <string name="room_cal_before_legend">Before (Room)</string>
     <string name="room_cal_mic_disclaimer">Phone mics are best for taming low-mid room boom and harsh peaks. Deep acoustic nulls are intentionally left untouched to protect speaker headroom.</string>
+
+    <string name="route_audio_to_soundbrain_title">Route Audio to SoundBrain DSP</string>
+    <string name="route_audio_to_soundbrain_summary">Send decoded stereo float32 PCM directly to SoundBrain with zero local output.</string>
+    <string name="route_audio_to_soundbrain_connected">Connected — streaming stereo float32 PCM to SoundBrain.</string>
+    <string name="route_audio_to_soundbrain_waiting">Waiting for SoundBrain service — playing locally until ready.</string>
+    <string name="open_soundbrain_action">Open SoundBrain</string>
+    <string name="open_soundbrain_action_summary">Open the SoundBrain DSP console</string>
 </resources>

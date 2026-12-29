@@ -40,3 +40,6 @@
 -keepclasseswithmembers class com.aurawave.shared.audio.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Preserve cross-app AIDL bridge contract used to stream float32 PCM to SoundBrain.
+-keep class com.soundbrain.app.bridge.** { *; }

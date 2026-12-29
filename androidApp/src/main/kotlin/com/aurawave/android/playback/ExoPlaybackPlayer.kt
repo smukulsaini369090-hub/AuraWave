@@ -598,6 +598,7 @@ class ExoPlaybackPlayer(
                 crystalClarityProcessors[this] = crystalClarity
                 bs2bProcessors[this] = bs2bCrossfeed
                 spliceProcessors[this] = splice
+                silence.allowSoundBrainBridge = (role == AndroidPlaybackPlayerRole.PRIMARY)
                 silenceSupport[this] = silence
                 silence.attach(this)
                 val player = this
@@ -1311,6 +1312,40 @@ class ExoPlaybackPlayer(
                 .collect {
                     AudiophileAutopilot.refresh()
                     applyAudioPreferences()
+                }
+        }
+        scope.launch {
+            startup.await()
+            snapshotFlow { Settings.shared.routeAudioToSoundBrain }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    SoundBrainBridgeClient.syncEnabledState(context, enabled)
+                    applyAudioPreferences()
+                }
+        }
+        scope.launch {
+            startup.await()
+            SoundBrainBridgeClient.connectedFlow
+                .drop(1)
+                .collect {
+                    applyAudioPreferences()
+                }
+        }
+        scope.launch {
+            startup.await()
+            combine(_currentSong, _duration) { song, durationMs -> song to durationMs }
+                .distinctUntilChanged()
+                .collect { (song, durationMs) ->
+                    if (song == null) {
+                        SoundBrainBridgeClient.clearMetadata()
+                    } else {
+                        SoundBrainBridgeClient.updateMetadata(
+                            title = song.title,
+                            artist = song.artists.joinToString(", ") { it.name },
+                            artworkUri = song.thumbnail.orEmpty(),
+                            durationMs = durationMs.takeIf { it > 0L } ?: (song.duration?.times(1000L) ?: 0L),
+                        )
+                    }
                 }
         }
         scope.launch {
@@ -2083,6 +2118,7 @@ class ExoPlaybackPlayer(
         a2dpMonitor.close()
         audioRouteMonitor.stop()
         studioDspManager.release()
+        SoundBrainBridgeClient.unbind(context)
         requestCounter++
         playbackTransitions.clear()
         // Invalidate both streams before release so neither retains a capture just to discard it.
@@ -2701,6 +2737,7 @@ class ExoPlaybackPlayer(
                     concertHallActive = AudiophileAutopilot.effectiveConcertHallParams().enabled,
                     crystalClarityActive = AudiophileAutopilot.effectiveCrystalClarityParams().enabled,
                     bs2bActive = AudiophileAutopilot.effectiveBs2bParams().enabled,
+                    soundBrainBridgeActive = SoundBrainBridgeClient.isActive(),
                 ).canOffload
         val requireGapless =
             nextPlaylistIndex != C.INDEX_UNSET &&
@@ -3124,6 +3161,7 @@ class ExoPlaybackPlayer(
         nextPlayerListener?.let(candidate::removeListener)
         nextPlayerListener = null
         exo = candidate
+        silenceSupport.forEach { (player, support) -> support.allowSoundBrainBridge = (player === candidate) }
         val mixing = isMixQueue()
         if (spliceProcessors[candidate]?.mixing != mixing) {
             spliceProcessors[candidate]?.mixing = mixing
@@ -3878,6 +3916,7 @@ class ExoPlaybackPlayer(
                         promoteIncoming = {
                             offloadSleepStallTracker.reset()
                             exo = candidate
+                            silenceSupport.forEach { (player, support) -> support.allowSoundBrainBridge = (player === candidate) }
                             candidate.repeatMode = if (repeatOneEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             if (freshAudioSession) {
                                 sharedAudioSessionId = candidate.audioSessionId

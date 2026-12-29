@@ -17,6 +17,7 @@ class AudioOffloadEligibilityTest {
         concertHallActive: Boolean = false,
         crystalClarityActive: Boolean = false,
         bs2bActive: Boolean = false,
+        soundBrainBridgeActive: Boolean = false,
     ): AudioOffloadEligibility =
         AudioOffloadEligibility(
             equalizer = identityEq,
@@ -33,6 +34,7 @@ class AudioOffloadEligibilityTest {
             concertHallActive = concertHallActive,
             crystalClarityActive = crystalClarityActive,
             bs2bActive = bs2bActive,
+            soundBrainBridgeActive = soundBrainBridgeActive,
         )
 
     @Test
@@ -50,6 +52,12 @@ class AudioOffloadEligibilityTest {
     fun bs2bActiveStrictlyDisablesAudioOffload() {
         assertTrue("Baseline without BS2B should be offload-eligible", baseline(bs2bActive = false).canOffload)
         assertFalse("Active BS2B must disable offload so crossfeed cannot be bypassed", baseline(bs2bActive = true).canOffload)
+    }
+
+    @Test
+    fun soundBrainBridgeActiveStrictlyDisablesAudioOffload() {
+        assertTrue("Baseline without SoundBrain bridge should be offload-eligible", baseline(soundBrainBridgeActive = false).canOffload)
+        assertFalse("Active SoundBrain bridge must disable offload so PCM cannot bypass the bridge", baseline(soundBrainBridgeActive = true).canOffload)
     }
 
     @Test

@@ -1103,6 +1103,20 @@ fun AuraWaveApp(
                     }
                 }
             }
+        val soundBrainBridgeHost =
+            remember(context) {
+                object : com.aurawave.shared.ui.equalizer.SoundBrainBridgeHost {
+                    override val connected = com.aurawave.android.playback.SoundBrainBridgeClient.connectedFlow
+
+                    override fun onToggleChanged(enabled: Boolean) {
+                        com.aurawave.android.playback.SoundBrainBridgeClient.syncEnabledState(context, enabled)
+                    }
+
+                    override fun openSoundBrainApp() {
+                        com.aurawave.android.playback.SoundBrainBridgeClient.openSoundBrainApp(context)
+                    }
+                }
+            }
         NavigationContentProvider(
             miniPlayerTargetContentInset,
             LocalTvAppHasFocus provides tvAppHasFocusProvider,
@@ -1125,6 +1139,7 @@ fun AuraWaveApp(
             LocalPlaylistAdder provides addToPlaylist,
             com.aurawave.shared.ui.equalizer.LocalAutoEqProfilePicker provides autoEqProfilePickerHost,
             com.aurawave.shared.ui.equalizer.LocalRoomCalibrationHost provides roomCalibrationHost,
+            com.aurawave.shared.ui.equalizer.LocalSoundBrainBridgeHost provides soundBrainBridgeHost,
         ) {
             val appAccountButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 val accountName = authManager.accountName
