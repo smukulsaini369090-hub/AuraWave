@@ -18,6 +18,7 @@ import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.AudioSink
+import com.aurawave.shared.audio.DEVICE_CLASS_PHONE_SPEAKER
 import com.aurawave.shared.settings.Settings
 import com.soundbrain.app.bridge.ISoundBrainBridge
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 
 private const val TAG = "SoundBrainBridge"
 private const val MAX_RECONNECT_ATTEMPTS = 4
@@ -107,7 +109,7 @@ internal fun writePcmToBridgeRing(
         return BridgeWriteOutcome(BridgeWriteStatus.WRITTEN, framesWritten = 0)
     }
 
-    acquireFence()
+    val _ = acquireFence()
     if (ring.getLong(SoundBrainBridgeProtocol.OFF_MAGIC) != SoundBrainBridgeProtocol.HEADER_MAGIC) {
         return BridgeWriteOutcome(BridgeWriteStatus.SESSION_ERROR)
     }
@@ -271,6 +273,14 @@ object SoundBrainBridgeClient {
 
     @Volatile private var lastAudioModeId = 0
 
+    @Volatile private var hasPlaybackContext = false
+
+    @Volatile private var lastDeviceClassId = DEVICE_CLASS_PHONE_SPEAKER
+
+    @Volatile private var lastVolumeFraction = 1f
+
+    @Volatile private var lastTrackEpoch = 0
+
     @Volatile private var pendingFlushEpoch = 0L
 
     @Volatile private var pendingFlushStartedMs = 0L
@@ -297,27 +307,35 @@ object SoundBrainBridgeClient {
                 service: IBinder,
             ) {
                 if (!Settings.shared.routeAudioToSoundBrain) {
-                    runCatching { appContext?.unbindService(this) }
+                    val _ = runCatching { appContext?.unbindService(this) }
                     bound = false
                     return
                 }
                 val stub = ISoundBrainBridge.Stub.asInterface(service)
                 synchronized(ipcLock) {
-                    binder?.let { old -> runCatching { old.unlinkToDeath(deathRecipient, 0) } }
+                    binder?.let { old -> val _ = runCatching { old.unlinkToDeath(deathRecipient, 0) } }
                     binder = service
                     bridge = stub
                     reconnectAttempts = 0
-                    runCatching { service.linkToDeath(deathRecipient, 0) }
-                        .onFailure { error ->
-                            Timber.tag(TAG).w(error, "Failed to link death recipient to SoundBrain bridge")
-                        }
+                    val _ =
+                        runCatching { service.linkToDeath(deathRecipient, 0) }
+                            .onFailure { error ->
+                                Timber.tag(TAG).w(error, "Failed to link death recipient to SoundBrain bridge")
+                            }
                 }
                 _connectedFlow.value = true
                 Timber.tag(TAG).i("Connected to SoundBrain audio engine")
                 val modeId = lastAudioModeId
                 val meta = lastMetadata
+                val hasCtx = hasPlaybackContext
+                val deviceClassId = lastDeviceClassId
+                val volumeFraction = lastVolumeFraction
+                val trackEpoch = lastTrackEpoch
                 ipcScope.launch {
                     pushAudioModeInternal(modeId)
+                    if (hasCtx) {
+                        pushPlaybackContextInternal(deviceClassId, volumeFraction, trackEpoch)
+                    }
                     if (meta != null) {
                         pushMetadataInternal(meta)
                     }
@@ -379,14 +397,15 @@ object SoundBrainBridgeClient {
         bound = false
         closeAndClearSession(notifyRemote = true)
         synchronized(ipcLock) {
-            binder?.let { old -> runCatching { old.unlinkToDeath(deathRecipient, 0) } }
+            binder?.let { old -> val _ = runCatching { old.unlinkToDeath(deathRecipient, 0) } }
             binder = null
             bridge = null
         }
         _connectedFlow.value = false
         if (wasBound && ctx != null) {
-            runCatching { ctx.unbindService(serviceConnection) }
-                .onFailure { Timber.tag(TAG).d(it, "Ignoring unbind failure") }
+            val _ =
+                runCatching { ctx.unbindService(serviceConnection) }
+                    .onFailure { Timber.tag(TAG).d(it, "Ignoring unbind failure") }
         }
     }
 
@@ -458,7 +477,7 @@ object SoundBrainBridgeClient {
             val session = activeSession ?: return@synchronized null
             val ring = session.buffer
             if (ring.capacity() < SoundBrainBridgeProtocol.TOTAL_SHARED_MEMORY_BYTES) return@synchronized null
-            acquireFence()
+            val _ = acquireFence()
             if (ring.getLong(SoundBrainBridgeProtocol.OFF_MAGIC) != SoundBrainBridgeProtocol.HEADER_MAGIC) {
                 return@synchronized null
             }
@@ -507,11 +526,12 @@ object SoundBrainBridgeClient {
         ipcScope.launch {
             synchronized(ipcLock) {
                 if (bridge !== service) return@synchronized
-                runCatching { service.setPlaying(playing) }
-                    .onFailure { error ->
-                        Timber.tag(TAG).w(error, "SoundBrain setPlaying(%b) failed", playing)
-                        onSessionFailure("set_playing_failed")
-                    }
+                val _ =
+                    runCatching { service.setPlaying(playing) }
+                        .onFailure { error ->
+                            Timber.tag(TAG).w(error, "SoundBrain setPlaying(%b) failed", playing)
+                            onSessionFailure("set_playing_failed")
+                        }
             }
         }
     }
@@ -522,7 +542,7 @@ object SoundBrainBridgeClient {
                 val session = activeSession ?: return@synchronized 0L
                 val ring = session.buffer
                 if (ring.capacity() < SoundBrainBridgeProtocol.HEADER_BYTES) return@synchronized 0L
-                acquireFence()
+                val _ = acquireFence()
                 val nextEpoch =
                     maxOf(
                         ring.getLong(SoundBrainBridgeProtocol.OFF_FLUSH_EPOCH),
@@ -540,11 +560,12 @@ object SoundBrainBridgeClient {
         ipcScope.launch {
             synchronized(ipcLock) {
                 if (bridge !== service) return@synchronized
-                runCatching { service.flush(epoch) }
-                    .onFailure { error ->
-                        Timber.tag(TAG).w(error, "SoundBrain flush(%d) failed", epoch)
-                        onSessionFailure("flush_failed")
-                    }
+                val _ =
+                    runCatching { service.flush(epoch) }
+                        .onFailure { error ->
+                            Timber.tag(TAG).w(error, "SoundBrain flush(%d) failed", epoch)
+                            onSessionFailure("flush_failed")
+                        }
             }
         }
     }
@@ -554,6 +575,28 @@ object SoundBrainBridgeClient {
         lastAudioModeId = safeMode
         if (!isConnected()) return
         ipcScope.launch { pushAudioModeInternal(safeMode) }
+    }
+
+    fun updatePlaybackContext(
+        deviceClassId: Int,
+        volumeFraction: Float,
+        trackEpoch: Int,
+    ) {
+        val safeClassId = deviceClassId.coerceIn(0, 6)
+        val safeVolume = if (volumeFraction.isFinite()) volumeFraction.coerceIn(0f, 1f) else 1f
+        val safeEpoch = trackEpoch.coerceAtLeast(0)
+        val unchanged =
+            hasPlaybackContext &&
+                lastDeviceClassId == safeClassId &&
+                abs(lastVolumeFraction - safeVolume) < 0.005f &&
+                lastTrackEpoch == safeEpoch
+        if (unchanged) return
+        hasPlaybackContext = true
+        lastDeviceClassId = safeClassId
+        lastVolumeFraction = safeVolume
+        lastTrackEpoch = safeEpoch
+        if (!isConnected()) return
+        ipcScope.launch { pushPlaybackContextInternal(safeClassId, safeVolume, safeEpoch) }
     }
 
     fun getActiveAudioMode(): Int? {
@@ -607,10 +650,27 @@ object SoundBrainBridgeClient {
         val service = bridge ?: return
         synchronized(ipcLock) {
             if (bridge !== service) return
-            runCatching { service.setAudioMode(modeId) }
-                .onFailure { error ->
-                    Timber.tag(TAG).w(error, "SoundBrain setAudioMode(%d) failed", modeId)
-                }
+            val _ =
+                runCatching { service.setAudioMode(modeId) }
+                    .onFailure { error ->
+                        Timber.tag(TAG).w(error, "SoundBrain setAudioMode(%d) failed", modeId)
+                    }
+        }
+    }
+
+    private fun pushPlaybackContextInternal(
+        deviceClassId: Int,
+        volumeFraction: Float,
+        trackEpoch: Int,
+    ) {
+        val service = bridge ?: return
+        synchronized(ipcLock) {
+            if (bridge !== service) return
+            val _ =
+                runCatching { service.updatePlaybackContext(deviceClassId, volumeFraction, trackEpoch) }
+                    .onFailure { error ->
+                        Timber.tag(TAG).w(error, "SoundBrain updatePlaybackContext failed")
+                    }
         }
     }
 
@@ -618,11 +678,12 @@ object SoundBrainBridgeClient {
         val service = bridge ?: return
         synchronized(ipcLock) {
             if (bridge !== service) return
-            runCatching {
-                service.updateMetadata(metadata.title, metadata.artist, metadata.artworkUri, metadata.durationMs)
-            }.onFailure { error ->
-                Timber.tag(TAG).w(error, "SoundBrain updateMetadata failed")
-            }
+            val _ =
+                runCatching {
+                    service.updateMetadata(metadata.title, metadata.artist, metadata.artworkUri, metadata.durationMs)
+                }.onFailure { error ->
+                    Timber.tag(TAG).w(error, "SoundBrain updateMetadata failed")
+                }
         }
     }
 
@@ -636,7 +697,7 @@ object SoundBrainBridgeClient {
         }
         if (_connectedFlow.value && bridge != null) return
         if (bound) {
-            runCatching { context.unbindService(serviceConnection) }
+            val _ = runCatching { context.unbindService(serviceConnection) }
             bound = false
         }
         val intent =
@@ -662,7 +723,7 @@ object SoundBrainBridgeClient {
     private fun handleDisconnect(scheduleRetry: Boolean) {
         closeAndClearSession(notifyRemote = false)
         synchronized(ipcLock) {
-            binder?.let { old -> runCatching { old.unlinkToDeath(deathRecipient, 0) } }
+            binder?.let { old -> val _ = runCatching { old.unlinkToDeath(deathRecipient, 0) } }
             binder = null
             bridge = null
         }
@@ -699,8 +760,9 @@ object SoundBrainBridgeClient {
             ipcScope.launch {
                 synchronized(ipcLock) {
                     if (bridge !== service) return@synchronized
-                    runCatching { service.closeSession() }
-                        .onFailure { Timber.tag(TAG).d(it, "Ignoring remote closeSession failure") }
+                    val _ =
+                        runCatching { service.closeSession() }
+                            .onFailure { Timber.tag(TAG).d(it, "Ignoring remote closeSession failure") }
                 }
             }
         }
@@ -737,16 +799,16 @@ object SoundBrainBridgeClient {
                         sharedMemory.mapReadWrite().order(ByteOrder.LITTLE_ENDIAN)
                     }.onFailure { error ->
                         Timber.tag(TAG).w(error, "Failed to map SoundBrain SharedMemory")
-                        runCatching { sharedMemory.close() }
+                        val _ = runCatching { sharedMemory.close() }
                     }.getOrNull() ?: return false
 
-                client.acquireFence()
+                val _ = client.acquireFence()
                 if (mapped.capacity() < SoundBrainBridgeProtocol.TOTAL_SHARED_MEMORY_BYTES ||
                     mapped.getLong(SoundBrainBridgeProtocol.OFF_MAGIC) != SoundBrainBridgeProtocol.HEADER_MAGIC
                 ) {
                     Timber.tag(TAG).w("Invalid SoundBrain SharedMemory header or capacity (%d)", mapped.capacity())
-                    runCatching { SharedMemory.unmap(mapped) }
-                    runCatching { sharedMemory.close() }
+                    val _ = runCatching { SharedMemory.unmap(mapped) }
+                    val _ = runCatching { sharedMemory.close() }
                     return false
                 }
 
@@ -764,8 +826,18 @@ object SoundBrainBridgeClient {
                     client.pendingFlushStartedMs = 0L
                     client.activeSession = MappedSession(sampleRate, channelCount, sharedMemory, mapped)
                 }
-                client.lastMetadata?.let { meta ->
-                    client.ipcScope.launch { client.pushMetadataInternal(meta) }
+                val hasCtx = client.hasPlaybackContext
+                val deviceClassId = client.lastDeviceClassId
+                val volumeFraction = client.lastVolumeFraction
+                val trackEpoch = client.lastTrackEpoch
+                val meta = client.lastMetadata
+                client.ipcScope.launch {
+                    if (hasCtx) {
+                        client.pushPlaybackContextInternal(deviceClassId, volumeFraction, trackEpoch)
+                    }
+                    if (meta != null) {
+                        client.pushMetadataInternal(meta)
+                    }
                 }
                 Timber.tag(TAG).i("Opened SoundBrain SharedMemory session (%d Hz, %d ch)", sampleRate, channelCount)
                 return true
@@ -777,11 +849,13 @@ object SoundBrainBridgeClient {
                 synchronized(client.sessionLock) {
                     client.activeSession.also { client.activeSession = null }
                 } ?: return
-            runCatching { SharedMemory.unmap(old.buffer) }
-                .onFailure { Timber.tag(TAG).d(it, "Ignoring SharedMemory.unmap failure") }
+            val _ =
+                runCatching { SharedMemory.unmap(old.buffer) }
+                    .onFailure { Timber.tag(TAG).d(it, "Ignoring SharedMemory.unmap failure") }
             val shm = old.sharedMemory as? SharedMemory
-            runCatching { shm?.close() }
-                .onFailure { Timber.tag(TAG).d(it, "Ignoring SharedMemory.close failure") }
+            val _ =
+                runCatching { shm?.close() }
+                    .onFailure { Timber.tag(TAG).d(it, "Ignoring SharedMemory.close failure") }
         }
     }
 }

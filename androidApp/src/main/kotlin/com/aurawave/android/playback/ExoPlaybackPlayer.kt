@@ -1,7 +1,10 @@
 package com.aurawave.android.playback
 
 import android.app.AppOpsManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -19,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -69,6 +73,7 @@ import com.aurawave.shared.audio.MirrorRegistrySyncer
 import com.aurawave.shared.audio.SavedDeviceEqBand
 import com.aurawave.shared.audio.SavedDeviceEqProfile
 import com.aurawave.shared.audio.toDspModeId
+import com.aurawave.shared.audio.toSoundBrainDeviceClassId
 import com.aurawave.shared.deviceconnect.DcLocalPlaybackState
 import com.aurawave.shared.deviceconnect.DeviceConnectControllerClock
 import com.aurawave.shared.equalizer.AudioSpectrumMeter
@@ -187,6 +192,8 @@ private const val MAX_SWITCH_RETARGETS = 3
 private const val STATE_UPDATE_INTERVAL_MS = 100L
 private const val FADE_OUT_UPDATE_INTERVAL_MS = 20L
 private const val FADE_OUT_STALL_TIMEOUT_MS = 1_000L
+private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
 
 internal fun queuePlaybackSongToRetry(
     selectedSong: SongItem?,
@@ -490,8 +497,26 @@ class ExoPlaybackPlayer(
             },
         ) { route ->
             scope.launch {
+                musicVolumeFraction.value = readMusicVolumeFraction(this@ExoPlaybackPlayer.context)
                 applyAudioPreferences()
                 attemptSilentAutoEqMatch(route)
+            }
+        }
+    private val volumeReceiverLock = Any()
+    private val musicVolumeFraction = MutableStateFlow(readMusicVolumeFraction(this.context))
+    private val playbackTrackEpoch = AtomicLong(0L)
+    private var lastTrackedSongId: String? = null
+    private var volumeReceiverRegistered = false
+    private val volumeChangeReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                if (intent.action != ACTION_VOLUME_CHANGED) return
+                if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) {
+                    musicVolumeFraction.value = readMusicVolumeFraction(context)
+                }
             }
         }
     private var sharedAudioSessionId = Util.generateAudioSessionId(this.context)
@@ -1284,6 +1309,7 @@ class ExoPlaybackPlayer(
         scope.launch {
             startup.await()
             audioRouteMonitor.start()
+            registerVolumeReceiver()
             launch(Dispatchers.IO) {
                 if (Settings.shared.audiophileAutopilotEnabled) {
                     runCatching {
@@ -1330,10 +1356,48 @@ class ExoPlaybackPlayer(
                 .drop(1)
                 .collect { connected ->
                     if (connected) {
-                        val activeMode = AudiophileAutopilot.currentAudioMode(AudiophileAutopilot.state.value)
+                        val state = AudiophileAutopilot.state.value
+                        val activeMode = AudiophileAutopilot.currentAudioMode(state)
+                        val vol = readMusicVolumeFraction(context)
+                        musicVolumeFraction.value = vol
                         SoundBrainBridgeClient.setAudioMode(activeMode.toDspModeId())
+                        SoundBrainBridgeClient.updatePlaybackContext(
+                            deviceClassId = state.activeRoute.toSoundBrainDeviceClassId(),
+                            volumeFraction = vol,
+                            trackEpoch = playbackTrackEpoch.get().toInt(),
+                        )
                     }
                     applyAudioPreferences()
+                }
+        }
+        scope.launch {
+            startup.await()
+            val routeClassFlow =
+                AudiophileAutopilot.state
+                    .map { it.activeRoute.toSoundBrainDeviceClassId() }
+                    .distinctUntilChanged()
+            val trackEpochFlow =
+                _currentSong
+                    .map { it?.id }
+                    .distinctUntilChanged()
+                    .map { songId ->
+                        if (songId != null && songId != lastTrackedSongId) {
+                            lastTrackedSongId = songId
+                            musicVolumeFraction.value = readMusicVolumeFraction(context)
+                            (playbackTrackEpoch.incrementAndGet() and 0x7FFFFFFFL).toInt()
+                        } else {
+                            playbackTrackEpoch.get().toInt()
+                        }
+                    }.distinctUntilChanged()
+            combine(routeClassFlow, musicVolumeFraction, trackEpochFlow) { deviceClassId, volumeFraction, trackEpoch ->
+                Triple(deviceClassId, volumeFraction, trackEpoch)
+            }.distinctUntilChanged()
+                .collect { (deviceClassId, volumeFraction, trackEpoch) ->
+                    SoundBrainBridgeClient.updatePlaybackContext(
+                        deviceClassId = deviceClassId,
+                        volumeFraction = volumeFraction,
+                        trackEpoch = trackEpoch,
+                    )
                 }
         }
         scope.launch {
@@ -2131,8 +2195,47 @@ class ExoPlaybackPlayer(
                 }
             }
 
+    private fun readMusicVolumeFraction(context: Context): Float =
+        runCatching {
+            val manager = context.getSystemService(AudioManager::class.java) ?: return@runCatching 1f
+            val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maxVolume <= 0) {
+                1f
+            } else {
+                (manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+            }
+        }.getOrDefault(1f)
+
+    private fun registerVolumeReceiver() {
+        synchronized(volumeReceiverLock) {
+            if (volumeReceiverRegistered) return
+            val _ =
+                runCatching {
+                    ContextCompat.registerReceiver(
+                        context,
+                        volumeChangeReceiver,
+                        IntentFilter(ACTION_VOLUME_CHANGED),
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                    volumeReceiverRegistered = true
+                    musicVolumeFraction.value = readMusicVolumeFraction(context)
+                }.onFailure { error ->
+                    Timber.tag(MUSIC_VIDEO_TAG).d(error, "Volume broadcast registration skipped")
+                }
+        }
+    }
+
+    private fun unregisterVolumeReceiver() {
+        synchronized(volumeReceiverLock) {
+            if (!volumeReceiverRegistered) return
+            val _ = runCatching { context.unregisterReceiver(volumeChangeReceiver) }
+            volumeReceiverRegistered = false
+        }
+    }
+
     override fun release() {
         a2dpMonitor.close()
+        unregisterVolumeReceiver()
         audioRouteMonitor.stop()
         studioDspManager.release()
         SoundBrainBridgeClient.unbind(context)

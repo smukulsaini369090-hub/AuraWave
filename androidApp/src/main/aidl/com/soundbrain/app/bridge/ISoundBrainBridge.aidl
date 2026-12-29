@@ -12,4 +12,5 @@ interface ISoundBrainBridge {
     void setAudioMode(int modeId);
     int getActiveAudioMode();
     float[] readTelemetrySnapshot();
+    void updatePlaybackContext(int deviceClassId, float volumeFraction, int trackEpoch);
 }
