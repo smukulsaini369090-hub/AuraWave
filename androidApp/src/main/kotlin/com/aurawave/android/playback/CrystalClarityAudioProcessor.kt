@@ -131,6 +131,17 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         private set
 
     @Volatile
+    var bypassedForBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bridgeResetPending = true
+        }
+
+    @Volatile private var bridgeResetPending = false
+    private var lastBypassState = false
+
+    @Volatile
     var adaptiveDriveTrimDb: Float = 0f
         private set
 
@@ -354,6 +365,7 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
             "crystalExcursionCutDb" to formatOneDec(speakerExcursionCutDb),
             "crystalProcessedFrames" to processedFrames.toString(),
             "crystalBypassedFrames" to bypassedFrames.toString(),
+            "crystalBridgeBypassed" to bypassedForBridge.toString(),
         )
     }
 
@@ -424,8 +436,45 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         val remainingBytes = inputBuffer.remaining()
         if (remainingBytes == 0) return
 
+        val pendingReset = bridgeResetPending
+        if (pendingReset) bridgeResetPending = false
+        val bridged = bypassedForBridge
+        if (pendingReset || bridged != lastBypassState) {
+            lastBypassState = bridged
+            zeroFilterAndEnvelopeStates()
+            smoothedMix = 0f
+            dryPrimedMidStream = false
+            lastAppliedParams = null
+        }
+
         val frameBytes = if (isFloatEncoding) 8 else 4
         val target = targetParams
+        if (bridged) {
+            bypassedFrames += remainingBytes / frameBytes
+            if (lastPublishedEnabled) {
+                lastPublishedEnabled = false
+                lastPublishedIntensity = target.intensity
+                snapEnabled = false
+                snapIntensity = target.intensity
+                snapVocalLiftDb = 0f
+                snapDeEssDb = 0f
+                snapHarshDb = 0f
+                snapLimiterGrDb = 0f
+                snapInRmsDbfs = -96f
+                snapOutRmsDbfs = -96f
+                snapCeilingDbtp = target.truePeakCeilingDbtp
+                snapMonoGuard = 0f
+                snapMomentaryLufs = -96f
+                snapShortTermLufs = -96f
+                snapTruePeakDbtp = -96f
+            }
+            val output = replaceOutputBuffer(remainingBytes)
+            output.order(inputBuffer.order())
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+
         val targetMix = if (target.enabled) 1f else 0f
 
         // Bit-exact hard bypass when disabled and crossfade ramp has settled to zero.
@@ -850,6 +899,10 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
 
     override fun onQueueEndOfStream() {
         // Flush exact delayed lookahead tail so total output frames strictly match input frames.
+        if (bypassedForBridge) {
+            resetRingState()
+            return
+        }
         if (ringFilled <= 0 || dryPrimedMidStream) {
             ringFilled = 0
             return
@@ -882,6 +935,8 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         zeroFilterAndEnvelopeStates()
         smoothedMix = 0f
         dryPrimedMidStream = false
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
     }
 
     override fun onReset() {
@@ -892,6 +947,8 @@ internal class CrystalClarityAudioProcessor : BaseAudioProcessor() {
         zeroFilterAndEnvelopeStates()
         smoothedMix = 0f
         dryPrimedMidStream = false
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         sampleRate = 0
         isFloatEncoding = false
     }

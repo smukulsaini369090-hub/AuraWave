@@ -22,11 +22,24 @@ import java.nio.ByteBuffer
 internal class SoundBrainBridgeAudioSink(
     sink: AudioSink,
     private val isBridgeAllowed: () -> Boolean = { true },
+    private val onBridgeActiveChanged: (Boolean) -> Unit = {},
+    private val isBridgeActive: () -> Boolean = { SoundBrainBridgeClient.isActive() },
+    private val ensureBridgeSession: (Int, Int) -> Boolean = { rate, ch -> SoundBrainBridgeClient.ensureSession(rate, ch) },
+    private val writeBridgePcm: (ByteBuffer, Int, Int, Float) -> BridgeWriteOutcome = { buf, enc, ch, vol ->
+        SoundBrainBridgeClient.writePcm(buf, enc, ch, vol)
+    },
+    private val setBridgePlaying: (Boolean) -> Unit = { SoundBrainBridgeClient.setPlaying(it) },
+    private val flushBridge: () -> Unit = { SoundBrainBridgeClient.flush() },
+    private val bridgePositionUs: (Long, Long, Int) -> Long = { anchor, frames, rate ->
+        SoundBrainBridgeClient.currentPositionUs(anchor, frames, rate)
+    },
+    private val bridgeHasPendingAudio: () -> Boolean = { SoundBrainBridgeClient.hasPendingAudio() },
 ) : ForwardingAudioSink(sink) {
     private var configuredConfig: AudioSink.AudioSinkConfig? = null
     private var superConfigured = false
     private var inputFormat: Format? = null
     private var bridgingActive = false
+    private var sessionFallbackActive = false
     private var isPlaying = false
     private var volumeGain = 1f
     private var anchorPositionUs = C.TIME_UNSET
@@ -63,14 +76,14 @@ internal class SoundBrainBridgeAudioSink(
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         if (!bridgingActive) return super.getCurrentPositionUs(sourceEnded)
         val format = inputFormat ?: return AudioSink.CURRENT_POSITION_NOT_SET
-        val positionUs = SoundBrainBridgeClient.currentPositionUs(anchorPositionUs, submittedFrames, format.sampleRate)
+        val positionUs = bridgePositionUs(anchorPositionUs, submittedFrames, format.sampleRate)
         return if (positionUs != AudioSink.CURRENT_POSITION_NOT_SET) positionUs else AudioSink.CURRENT_POSITION_NOT_SET
     }
 
     override fun play() {
         isPlaying = true
         if (bridgingActive) {
-            SoundBrainBridgeClient.setPlaying(true)
+            setBridgePlaying(true)
         } else {
             super.play()
         }
@@ -79,7 +92,7 @@ internal class SoundBrainBridgeAudioSink(
     override fun pause() {
         isPlaying = false
         if (bridgingActive) {
-            SoundBrainBridgeClient.setPlaying(false)
+            setBridgePlaying(false)
         } else {
             super.pause()
         }
@@ -93,7 +106,7 @@ internal class SoundBrainBridgeAudioSink(
     override fun handleDiscontinuity() {
         resetBridgeCounters()
         if (bridgingActive) {
-            SoundBrainBridgeClient.flush()
+            flushBridge()
         }
         super.handleDiscontinuity()
     }
@@ -105,14 +118,23 @@ internal class SoundBrainBridgeAudioSink(
     ): Boolean {
         val format = inputFormat
         if (format == null || !shouldIntercept() || !isBridgeablePcm(format)) {
-            if (bridgingActive) transitionToLocalFallback()
+            if (bridgingActive) {
+                transitionToLocalFallback(sessionFailed = false)
+            } else {
+                sessionFallbackActive = false
+            }
             ensureSuperConfigured()
             return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
 
-        val sessionReady = SoundBrainBridgeClient.ensureSession(format.sampleRate, SoundBrainBridgeProtocol.CHANNEL_COUNT)
+        val sessionReady = ensureBridgeSession(format.sampleRate, SoundBrainBridgeProtocol.CHANNEL_COUNT)
         if (!sessionReady) {
-            if (bridgingActive) transitionToLocalFallback()
+            if (bridgingActive) {
+                transitionToLocalFallback(sessionFailed = true)
+            } else if (!sessionFallbackActive) {
+                sessionFallbackActive = true
+                onBridgeActiveChanged(false)
+            }
             ensureSuperConfigured()
             return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
@@ -120,11 +142,13 @@ internal class SoundBrainBridgeAudioSink(
         if (!bridgingActive) {
             // Silence and flush local AudioTrack immediately so AuraWave never doubles audio with SoundBrain.
             bridgingActive = true
+            sessionFallbackActive = false
+            onBridgeActiveChanged(true)
             notifiedAdvancing = false
             resetBridgeCounters()
             super.pause()
             super.flush()
-            SoundBrainBridgeClient.setPlaying(isPlaying)
+            setBridgePlaying(isPlaying)
         }
 
         if (anchorPositionUs == C.TIME_UNSET) {
@@ -133,11 +157,11 @@ internal class SoundBrainBridgeAudioSink(
         }
 
         val outcome =
-            SoundBrainBridgeClient.writePcm(
-                input = buffer,
-                pcmEncoding = format.pcmEncoding,
-                inputChannels = format.channelCount,
-                volumeGain = volumeGain,
+            writeBridgePcm(
+                buffer,
+                format.pcmEncoding,
+                format.channelCount,
+                volumeGain,
             )
 
         return when (outcome.status) {
@@ -157,7 +181,7 @@ internal class SoundBrainBridgeAudioSink(
             BridgeWriteStatus.SESSION_UNAVAILABLE,
             BridgeWriteStatus.SESSION_ERROR,
             -> {
-                transitionToLocalFallback()
+                transitionToLocalFallback(sessionFailed = true)
                 ensureSuperConfigured()
                 super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
             }
@@ -174,14 +198,14 @@ internal class SoundBrainBridgeAudioSink(
 
     override fun isEnded(): Boolean =
         if (bridgingActive) {
-            receivedEndOfStream && !SoundBrainBridgeClient.hasPendingAudio()
+            receivedEndOfStream && !bridgeHasPendingAudio()
         } else {
             super.isEnded()
         }
 
     override fun hasPendingData(): Boolean =
         if (bridgingActive) {
-            SoundBrainBridgeClient.hasPendingAudio()
+            bridgeHasPendingAudio()
         } else {
             super.hasPendingData()
         }
@@ -189,16 +213,17 @@ internal class SoundBrainBridgeAudioSink(
     override fun flush() {
         resetBridgeCounters()
         if (bridgingActive) {
-            SoundBrainBridgeClient.flush()
+            flushBridge()
         }
         super.flush()
     }
 
     override fun reset() {
         if (bridgingActive) {
-            SoundBrainBridgeClient.flush()
+            flushBridge()
             bridgingActive = false
         }
+        sessionFallbackActive = false
         resetBridgeCounters()
         configuredConfig = null
         superConfigured = false
@@ -208,6 +233,7 @@ internal class SoundBrainBridgeAudioSink(
 
     override fun release() {
         bridgingActive = false
+        sessionFallbackActive = false
         resetBridgeCounters()
         configuredConfig = null
         superConfigured = false
@@ -215,7 +241,7 @@ internal class SoundBrainBridgeAudioSink(
         super.release()
     }
 
-    private fun shouldIntercept(): Boolean = isBridgeAllowed() && SoundBrainBridgeClient.isActive()
+    private fun shouldIntercept(): Boolean = isBridgeAllowed() && isBridgeActive()
 
     private fun isBridgeablePcm(format: Format): Boolean =
         format.sampleMimeType == MimeTypes.AUDIO_RAW &&
@@ -224,8 +250,13 @@ internal class SoundBrainBridgeAudioSink(
             (format.channelCount == 1 || format.channelCount == 2) &&
             format.sampleRate > 0
 
-    private fun transitionToLocalFallback() {
+    private fun transitionToLocalFallback(sessionFailed: Boolean) {
+        val wasBridging = bridgingActive
         bridgingActive = false
+        sessionFallbackActive = sessionFailed
+        if (wasBridging) {
+            onBridgeActiveChanged(false)
+        }
         notifiedAdvancing = false
         resetBridgeCounters()
         super.flush()

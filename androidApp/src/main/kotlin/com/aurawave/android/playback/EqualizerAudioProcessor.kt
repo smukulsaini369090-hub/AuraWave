@@ -39,6 +39,17 @@ internal class EqualizerAudioProcessor(
 
     @Volatile private var deviceEqActiveName = ""
 
+    @Volatile
+    var bypassedForBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bridgeResetPending = true
+        }
+
+    @Volatile private var bridgeResetPending = false
+    private var lastBypassState = false
+
     fun diagnosticDetails(): Map<String, String> =
         mapOf(
             "eqSampleRate" to configuredFormat.sampleRate.toString(),
@@ -46,6 +57,7 @@ internal class EqualizerAudioProcessor(
             "eqEncoding" to configuredFormat.encoding.toString(),
             "eqGainReductionDb" to gainReductionDb.toString(),
             "deviceEqActive" to deviceEqActiveName,
+            "eqBridgeBypassed" to bypassedForBridge.toString(),
         )
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -73,6 +85,21 @@ internal class EqualizerAudioProcessor(
         if (size == 0) return
         val eq = equalizer
         val devEq = deviceEqualizer
+        val pendingReset = bridgeResetPending
+        if (pendingReset) bridgeResetPending = false
+        val bridged = bypassedForBridge
+        if (pendingReset || bridged != lastBypassState) {
+            lastBypassState = bridged
+            eq?.reset()
+            devEq?.reset()
+            gainReductionDb = 0f
+            if (bridged) deviceEqActiveName = ""
+        }
+        if (bridged) {
+            pendingInput = inputBuffer
+            pendingOutput = passthrough.of(inputBuffer)
+            return
+        }
         val current = configuration()
         val calProfile = deviceCalibrationProfile()
         eq?.update(current.profile)
@@ -184,6 +211,8 @@ internal class EqualizerAudioProcessor(
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         pendingInput = AudioProcessor.EMPTY_BUFFER
         pendingOutput = AudioProcessor.EMPTY_BUFFER
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         equalizer?.reset()
         deviceEqualizer?.reset()
     }
@@ -192,6 +221,8 @@ internal class EqualizerAudioProcessor(
         pendingInput = AudioProcessor.EMPTY_BUFFER
         pendingOutput = AudioProcessor.EMPTY_BUFFER
         passthrough.reset()
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         equalizer = null
         deviceEqualizer = null
         deviceEqActiveName = ""

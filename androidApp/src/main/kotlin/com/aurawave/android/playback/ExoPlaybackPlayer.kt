@@ -600,6 +600,7 @@ class ExoPlaybackPlayer(
                     }
                 },
             )
+        silence.allowSoundBrainBridge = (role == AndroidPlaybackPlayerRole.PRIMARY)
         silence.renderersFactory.setEnableAudioOutputPlaybackParameters(Settings.shared.audioTrackPlaybackParams)
         val handleAudioFocus = role.handlesAudioFocus && shouldHandleAudioFocus()
         return ExoPlayer
@@ -624,7 +625,6 @@ class ExoPlaybackPlayer(
                 crystalClarityProcessors[this] = crystalClarity
                 bs2bProcessors[this] = bs2bCrossfeed
                 spliceProcessors[this] = splice
-                silence.allowSoundBrainBridge = (role == AndroidPlaybackPlayerRole.PRIMARY)
                 silenceSupport[this] = silence
                 silence.attach(this)
                 val player = this
@@ -1033,6 +1033,7 @@ class ExoPlaybackPlayer(
         object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (source !== exo) return
+                studioDspManager.bypassedForBridge = silenceSupport[source]?.isBridgePassThroughEffective == true
                 studioDspManager.attachToSession(audioSessionId, currentResource?.sampleRate)
             }
             override fun onPlayWhenReadyChanged(
@@ -1347,6 +1348,7 @@ class ExoPlaybackPlayer(
                 .distinctUntilChanged()
                 .collect { enabled ->
                     SoundBrainBridgeClient.syncEnabledState(context, enabled)
+                    silenceSupport.values.forEach { it.syncBridgePassThroughState(resetSinkFallback = true) }
                     applyAudioPreferences()
                 }
         }
@@ -1367,6 +1369,7 @@ class ExoPlaybackPlayer(
                             trackEpoch = playbackTrackEpoch.get().toInt(),
                         )
                     }
+                    silenceSupport.values.forEach { it.syncBridgePassThroughState(resetSinkFallback = true) }
                     applyAudioPreferences()
                 }
         }
@@ -1755,6 +1758,7 @@ class ExoPlaybackPlayer(
         if (!deferMode) splice?.mixing = mixing
         if (restart) exo.stop()
         // Keep the rendered ratio and outgoing gain together until a replacement can be armed.
+        syncBridgePassThroughState()
         val holdGain = automixTransition?.let { !canArmAutomixSplice(it, AUTOMIX_ARM_LEAD_MS) } == true
         normalizationProcessors.forEach { (player, processor) ->
             if (!holdGain || player !== exo) processor.refreshGain()
@@ -1770,25 +1774,39 @@ class ExoPlaybackPlayer(
         if (restart) exo.prepare()
     }
 
+    private fun syncBridgePassThroughState() {
+        silenceSupport.values.forEach { it.syncBridgePassThroughState() }
+        studioDspManager.bypassedForBridge = silenceSupport[exo]?.isBridgePassThroughEffective == true
+    }
+
     private fun syncConcertHallProcessors() {
         val hallParams = AudiophileAutopilot.effectiveConcertHallParams()
-        concertHallProcessors[exo]?.updateParams(hallParams)
-        nextPlayer?.let { concertHallProcessors[it]?.updateParams(hallParams) }
-        fadingOut?.player?.let { concertHallProcessors[it]?.updateParams(hallParams) }
+        listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
+            concertHallProcessors[player]?.let { processor ->
+                processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
+                processor.updateParams(hallParams)
+            }
+        }
     }
 
     private fun syncCrystalClarityProcessors() {
         val clarityParams = AudiophileAutopilot.effectiveCrystalClarityParams()
-        crystalClarityProcessors[exo]?.updateParams(clarityParams)
-        nextPlayer?.let { crystalClarityProcessors[it]?.updateParams(clarityParams) }
-        fadingOut?.player?.let { crystalClarityProcessors[it]?.updateParams(clarityParams) }
+        listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
+            crystalClarityProcessors[player]?.let { processor ->
+                processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
+                processor.updateParams(clarityParams)
+            }
+        }
     }
 
     private fun syncBs2bProcessors() {
         val bs2bParams = AudiophileAutopilot.effectiveBs2bParams()
-        bs2bProcessors[exo]?.updateParams(bs2bParams)
-        nextPlayer?.let { bs2bProcessors[it]?.updateParams(bs2bParams) }
-        fadingOut?.player?.let { bs2bProcessors[it]?.updateParams(bs2bParams) }
+        listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
+            bs2bProcessors[player]?.let { processor ->
+                processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
+                processor.updateParams(bs2bParams)
+            }
+        }
     }
 
     /**
@@ -2369,6 +2387,7 @@ class ExoPlaybackPlayer(
 
     private fun attachPlayerListeners(player: ExoPlayer) {
         systemAudioEffects.attach(player)
+        studioDspManager.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
         studioDspManager.attachToSession(player.audioSessionId)
         _playbackState.value = player.playbackState
         sleepingForOffloadState.value = player.isSleepingForOffload
@@ -2940,7 +2959,10 @@ class ExoPlaybackPlayer(
         gain: Float,
     ) {
         val tracker = silenceSupport[player]?.playoutTracker ?: return
-        val bypassNorm = spliceProcessors[player]?.mixing == true || AudiophileAutopilot.effectivePureDirect()
+        val bypassNorm =
+            spliceProcessors[player]?.mixing == true ||
+                AudiophileAutopilot.effectivePureDirect() ||
+                silenceSupport[player]?.isBridgePassThroughEffective == true
         player.volume =
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
@@ -3289,6 +3311,7 @@ class ExoPlaybackPlayer(
         }
         candidate.repeatMode = if (repeatOneEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         sharedAudioSessionId = candidate.audioSessionId
+        studioDspManager.bypassedForBridge = silenceSupport[candidate]?.isBridgePassThroughEffective == true
         studioDspManager.attachToSession(candidate.audioSessionId)
         if (!usesPlaylist) offloadSleepStallTracker.reset()
         val outgoingAudioSource = activeAudioSource
@@ -4040,6 +4063,7 @@ class ExoPlaybackPlayer(
                             candidate.repeatMode = if (repeatOneEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             if (freshAudioSession) {
                                 sharedAudioSessionId = candidate.audioSessionId
+                                studioDspManager.bypassedForBridge = silenceSupport[candidate]?.isBridgePassThroughEffective == true
                                 studioDspManager.attachToSession(candidate.audioSessionId)
                             }
                             currentResource = preparedResource

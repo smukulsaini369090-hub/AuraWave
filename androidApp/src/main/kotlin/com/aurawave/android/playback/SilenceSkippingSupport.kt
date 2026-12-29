@@ -2,6 +2,7 @@ package com.aurawave.android.playback
 
 import android.content.Context
 import android.os.Handler
+import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -72,14 +73,69 @@ internal class SilenceSkippingSupport(
     @Volatile var audioOffloadPreferences: AudioOffloadPreferences = AudioOffloadPreferences.DEFAULT
 
     @Volatile var allowSoundBrainBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            syncBridgePassThroughState(resetSinkFallback = true)
+        }
+
+    val isBridgedRawPassThrough: () -> Boolean = { allowSoundBrainBridge && SoundBrainBridgeClient.isActive() }
+
+    @Volatile
+    var isBridgePassThroughEffective: Boolean = false
+        private set
+
+    private val bridgeStateLock = Any()
+    private val bridgeRawPassThroughFlow = MutableStateFlow(false)
+
+    @Volatile private var bridgeSinkFallback = false
+
+    @Volatile private var lastLoggedBridgePassThrough: Boolean? = null
+    private val normalizationProcessors: List<NormalizationAudioProcessor> =
+        extraProcessors.filterIsInstance<NormalizationAudioProcessor>()
+
     private val mixing get() = splice?.mixing == true
     private val skipSilence
         get() =
             !mixing &&
+                !isBridgePassThroughEffective &&
+                !isBridgedRawPassThrough() &&
                 !AudiophileAutopilot.effectivePureDirect() &&
                 !AudiophileAutopilot.effectiveConcertHallParams().enabled &&
                 !AudiophileAutopilot.effectiveCrystalClarityParams().enabled &&
                 Settings.shared.skipSilence
+
+    fun syncBridgePassThroughState(
+        overrideActive: Boolean? = null,
+        resetSinkFallback: Boolean = false,
+    ) {
+        val active: Boolean
+        val shouldLog: Boolean
+        synchronized(bridgeStateLock) {
+            if (resetSinkFallback || overrideActive == true || !isBridgedRawPassThrough()) {
+                bridgeSinkFallback = false
+            } else if (overrideActive == false) {
+                bridgeSinkFallback = true
+            }
+            active = overrideActive ?: (isBridgedRawPassThrough() && !bridgeSinkFallback)
+            isBridgePassThroughEffective = active
+            equalizer?.bypassedForBridge = active
+            normalizationProcessors.forEach { it.bypassedForBridge = active }
+            concertHall?.bypassedForBridge = active
+            crystalClarity?.bypassedForBridge = active
+            bs2bCrossfeed?.bypassedForBridge = active
+            shouldLog = lastLoggedBridgePassThrough != active
+            if (shouldLog) lastLoggedBridgePassThrough = active
+        }
+        bridgeRawPassThroughFlow.value = active
+        if (shouldLog) {
+            try {
+                val _ = Log.i("SoundBrainBridge", "BRIDGED_RAW_PASSTHROUGH=$active")
+            } catch (_: Throwable) {
+                // Unmocked android.util.Log during plain JVM unit tests.
+            }
+        }
+    }
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val detector = SilenceDetectorAudioProcessor()
@@ -102,7 +158,8 @@ internal class SilenceSkippingSupport(
             equalizer?.diagnosticDetails().orEmpty() +
             concertHall?.diagnosticDetails().orEmpty() +
             crystalClarity?.diagnosticDetails().orEmpty() +
-            bs2bCrossfeed?.diagnosticDetails().orEmpty()
+            bs2bCrossfeed?.diagnosticDetails().orEmpty() +
+            mapOf("bridgeRawPassThrough" to isBridgePassThroughEffective.toString())
 
     val renderersFactory =
         object : DefaultRenderersFactory(context) {
@@ -112,6 +169,7 @@ internal class SilenceSkippingSupport(
                 enableAudioOutputPlaybackParams: Boolean,
             ): AudioSink {
                 val equalizer = EqualizerAudioProcessor().also { this@SilenceSkippingSupport.equalizer = it }
+                syncBridgePassThroughState()
                 val sink =
                     pitchSafeAudioSink(
                         context,
@@ -122,6 +180,7 @@ internal class SilenceSkippingSupport(
                                 *extraProcessors,
                                 *listOfNotNull(concertHall, crystalClarity, bs2bCrossfeed).toTypedArray(),
                                 detector,
+                                isBridged = { isBridgePassThroughEffective },
                             ),
                         ),
                         outputProvider = {
@@ -141,7 +200,12 @@ internal class SilenceSkippingSupport(
                             )
                         },
                     )
-                val bridgeSink = SoundBrainBridgeAudioSink(sink, isBridgeAllowed = { allowSoundBrainBridge })
+                val bridgeSink =
+                    SoundBrainBridgeAudioSink(
+                        sink,
+                        isBridgeAllowed = { allowSoundBrainBridge },
+                        onBridgeActiveChanged = { active -> syncBridgePassThroughState(overrideActive = active) },
+                    )
                 return if (splice != null) AutomixAudioSink(bridgeSink, splice) else bridgeSink
             }
 
@@ -248,8 +312,9 @@ internal class SilenceSkippingSupport(
                         .map { it.decision.pureDirect || it.concertHallParams.enabled || it.crystalClarityParams.enabled }
                         .distinctUntilChanged(),
                     playing,
-                ) { (skipEnabled, instant), bypassSilence, isPlaying ->
-                    Triple(!mixing && skipEnabled && !bypassSilence, instant, isPlaying)
+                    bridgeRawPassThroughFlow,
+                ) { (skipEnabled, instant), bypassSilence, isPlaying, bridged ->
+                    Triple(!mixing && !bridged && skipEnabled && !bypassSilence, instant, isPlaying)
                 }.collectLatest { (enabled, instant, isPlaying) ->
                         player.skipSilenceEnabled = enabled
                         detector.enabled = enabled && instant
@@ -314,7 +379,10 @@ internal fun pitchSafeAudioSink(
     }
 }
 
-internal fun musicAudioProcessorChain(vararg processors: AudioProcessor): AudioProcessorChain {
+internal fun musicAudioProcessorChain(
+    vararg processors: AudioProcessor,
+    isBridged: () -> Boolean = { false },
+): AudioProcessorChain {
     val chain =
         DefaultAudioSink.DefaultAudioProcessorChain(
             arrayOf(*processors),
@@ -329,10 +397,106 @@ internal fun musicAudioProcessorChain(vararg processors: AudioProcessor): AudioP
         )
     val guarded =
         chain.audioProcessors
-            .map { if (it is SonicAudioProcessor) SingleEndOfStreamAudioProcessor(it) else it }
-            .toTypedArray()
+            .map {
+                when (it) {
+                    is SonicAudioProcessor -> SingleEndOfStreamAudioProcessor(it)
+                    is SilenceSkippingAudioProcessor -> BridgeBypassAudioProcessor(it, isBridged)
+                    else -> it
+                }
+            }.toTypedArray()
     return object : AudioProcessorChain by chain {
         override fun getAudioProcessors(): Array<AudioProcessor> = guarded
+    }
+}
+
+/**
+ * Guarantees silence-skipping never truncates audio synchronously on the playback thread while bridged
+ * to SoundBrain, clearing any buffered silence on bridge state transitions.
+ */
+internal class BridgeBypassAudioProcessor(
+    private val delegate: AudioProcessor,
+    private val isBridged: () -> Boolean,
+) : AudioProcessor by delegate {
+    private var pendingInput = AudioProcessor.EMPTY_BUFFER
+    private var pendingOutput = AudioProcessor.EMPTY_BUFFER
+    private val passthrough = PassthroughView()
+    private var lastBypass = false
+    private var bypassedEnded = false
+
+    override fun getDurationAfterProcessorApplied(durationUs: Long): Long =
+        if (isBridged()) durationUs else delegate.getDurationAfterProcessorApplied(durationUs)
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        if (pendingOutput.hasRemaining()) return
+        if (pendingInput !== AudioProcessor.EMPTY_BUFFER) {
+            pendingInput.position(pendingInput.limit())
+            pendingInput = AudioProcessor.EMPTY_BUFFER
+            pendingOutput = AudioProcessor.EMPTY_BUFFER
+        }
+        val bridged = isBridged()
+        if (bridged != lastBypass) {
+            lastBypass = bridged
+            bypassedEnded = false
+            delegate.flush(AudioProcessor.StreamMetadata.DEFAULT)
+        }
+        if (bridged) {
+            if (!inputBuffer.hasRemaining()) return
+            pendingInput = inputBuffer
+            pendingOutput = passthrough.of(inputBuffer)
+            return
+        }
+        delegate.queueInput(inputBuffer)
+    }
+
+    override fun getOutput(): ByteBuffer {
+        if (pendingInput !== AudioProcessor.EMPTY_BUFFER) {
+            return pendingOutput
+        }
+        if (lastBypass) {
+            return AudioProcessor.EMPTY_BUFFER
+        }
+        return delegate.output
+    }
+
+    override fun queueEndOfStream() {
+        val bridged = isBridged()
+        if (bridged != lastBypass) {
+            lastBypass = bridged
+            bypassedEnded = false
+            delegate.flush(AudioProcessor.StreamMetadata.DEFAULT)
+        }
+        if (bridged) {
+            if (!pendingOutput.hasRemaining() && pendingInput !== AudioProcessor.EMPTY_BUFFER) {
+                pendingInput.position(pendingInput.limit())
+                pendingInput = AudioProcessor.EMPTY_BUFFER
+                pendingOutput = AudioProcessor.EMPTY_BUFFER
+            }
+            bypassedEnded = true
+            return
+        }
+        delegate.queueEndOfStream()
+    }
+
+    override fun isEnded(): Boolean {
+        if (pendingOutput.hasRemaining()) return false
+        return if (lastBypass) bypassedEnded else delegate.isEnded()
+    }
+
+    override fun flush(streamMetadata: AudioProcessor.StreamMetadata) {
+        pendingInput = AudioProcessor.EMPTY_BUFFER
+        pendingOutput = AudioProcessor.EMPTY_BUFFER
+        bypassedEnded = false
+        lastBypass = isBridged()
+        delegate.flush(streamMetadata)
+    }
+
+    override fun reset() {
+        pendingInput = AudioProcessor.EMPTY_BUFFER
+        pendingOutput = AudioProcessor.EMPTY_BUFFER
+        passthrough.reset()
+        bypassedEnded = false
+        lastBypass = false
+        delegate.reset()
     }
 }
 

@@ -82,6 +82,17 @@ internal class ConcertHallAudioProcessor(
     var bypassedFrames: Long = 0L
         private set
 
+    @Volatile
+    var bypassedForBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bridgeResetPending = true
+        }
+
+    @Volatile private var bridgeResetPending = false
+    private var lastBypassState = false
+
     private var sampleRate = 0
     private var isFloatEncoding = false
     private var buffersAllocated = false
@@ -152,6 +163,7 @@ internal class ConcertHallAudioProcessor(
             "hallFdnCh" to fdnChannels.toString(),
             "hallProcessedFrames" to processedFrames.toString(),
             "hallBypassedFrames" to bypassedFrames.toString(),
+            "hallBridgeBypassed" to bypassedForBridge.toString(),
         )
     }
 
@@ -194,10 +206,29 @@ internal class ConcertHallAudioProcessor(
         val remainingBytes = inputBuffer.remaining()
         if (remainingBytes == 0) return
 
+        val pendingReset = bridgeResetPending
+        if (pendingReset) bridgeResetPending = false
+        val bridged = bypassedForBridge
+        if (pendingReset || bridged != lastBypassState) {
+            lastBypassState = bridged
+            if (buffersAllocated) zeroStates()
+            smoothedWetMix = 0f
+            lastAppliedParams = null
+        }
+
+        val frameBytes = if (isFloatEncoding) 8 else 4
+        if (bridged) {
+            bypassedFrames += remainingBytes / frameBytes
+            val output = replaceOutputBuffer(remainingBytes)
+            output.order(inputBuffer.order())
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+
         val target = targetParams
         val targetWet = if (target.enabled) target.wetMix else 0f
 
-        val frameBytes = if (isFloatEncoding) 8 else 4
         // Bit-exact hard bypass when disabled and smoothed wet gain has settled to zero.
         if (targetWet <= BYPASS_EPSILON && smoothedWetMix <= BYPASS_EPSILON) {
             smoothedWetMix = 0f
@@ -215,7 +246,7 @@ internal class ConcertHallAudioProcessor(
             // Start wet gain at zero so enabling mid-track always ramps up clicklessly.
             smoothedWetMix = 0f
         } else if (lastAppliedParams != target) {
-            syncTargets(target, snapImmediately = false)
+            syncTargets(target, snapImmediately = smoothedWetMix <= BYPASS_EPSILON)
         }
 
         val frameCount = remainingBytes / frameBytes
@@ -361,6 +392,8 @@ internal class ConcertHallAudioProcessor(
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         zeroStates()
         smoothedWetMix = 0f
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
     }
 
     override fun onQueueEndOfStream() {
@@ -372,6 +405,8 @@ internal class ConcertHallAudioProcessor(
         clearBufferReferences()
         lastAppliedParams = null
         smoothedWetMix = 0f
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         hpfZ1L = 0f
         hpfZ2L = 0f
         hpfZ1R = 0f

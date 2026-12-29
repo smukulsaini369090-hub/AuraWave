@@ -54,6 +54,17 @@ internal class Bs2bCrossfeedAudioProcessor : BaseAudioProcessor() {
     var bypassedFrames: Long = 0L
         private set
 
+    @Volatile
+    var bypassedForBridge: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bridgeResetPending = true
+        }
+
+    @Volatile private var bridgeResetPending = false
+    private var lastBypassState = false
+
     private var sampleRate = 0
     private var isFloatEncoding = false
     private var buffersAllocated = false
@@ -85,6 +96,7 @@ internal class Bs2bCrossfeedAudioProcessor : BaseAudioProcessor() {
             "bs2bFeedDb" to p.feedLevelDb.toString(),
             "bs2bProcessedFrames" to processedFrames.toString(),
             "bs2bBypassedFrames" to bypassedFrames.toString(),
+            "bs2bBridgeBypassed" to bypassedForBridge.toString(),
         )
     }
 
@@ -118,7 +130,28 @@ internal class Bs2bCrossfeedAudioProcessor : BaseAudioProcessor() {
         val remainingBytes = inputBuffer.remaining()
         if (remainingBytes == 0) return
 
+        val pendingReset = bridgeResetPending
+        if (pendingReset) bridgeResetPending = false
+        val bridged = bypassedForBridge
+        if (pendingReset || bridged != lastBypassState) {
+            lastBypassState = bridged
+            delayBufSide.fill(0f)
+            delayWriteIdx = 0
+            lpStateSide = 0f
+            smoothedMix = 0f
+            lastAppliedParams = null
+        }
+
         val frameBytes = if (isFloatEncoding) 8 else 4
+        if (bridged) {
+            bypassedFrames += remainingBytes / frameBytes
+            val output = replaceOutputBuffer(remainingBytes)
+            output.order(inputBuffer.order())
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+
         val target = targetParams
         val targetMix = if (target.enabled) 1f else 0f
 
@@ -204,6 +237,8 @@ internal class Bs2bCrossfeedAudioProcessor : BaseAudioProcessor() {
         delayWriteIdx = 0
         lpStateSide = 0f
         smoothedMix = 0f
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
     }
 
     override fun onQueueEndOfStream() {
@@ -217,6 +252,8 @@ internal class Bs2bCrossfeedAudioProcessor : BaseAudioProcessor() {
         lpStateSide = 0f
         lastAppliedParams = null
         smoothedMix = 0f
+        bridgeResetPending = false
+        lastBypassState = bypassedForBridge
         sampleRate = 0
         isFloatEncoding = false
     }
