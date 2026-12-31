@@ -12,7 +12,10 @@ import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import timber.log.Timber
 import java.nio.ByteBuffer
+
+private const val BRIDGE_LOG_TAG = "SoundBrainBridge"
 
 /**
  * Intercepts decoded PCM before AuraWave's local AudioTrack when the user opts into routing audio
@@ -47,6 +50,7 @@ internal class SoundBrainBridgeAudioSink(
     private var receivedEndOfStream = false
     private var listener: AudioSink.Listener? = null
     private var notifiedAdvancing = false
+    private var loggedLocalFallbackFailure = false
 
     override fun setListener(listener: AudioSink.Listener) {
         this.listener = listener
@@ -62,12 +66,20 @@ internal class SoundBrainBridgeAudioSink(
             super.supportsFormat(format)
         }
 
+    override fun getFormatSupport(format: Format): Int =
+        if (shouldIntercept() && isDirectBridgePcm(format) && super.supportsFormat(format)) {
+            AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        } else {
+            super.getFormatSupport(format)
+        }
+
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport =
         if (shouldIntercept()) AudioOffloadSupport.DEFAULT_UNSUPPORTED else super.getFormatOffloadSupport(format)
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         configuredConfig = audioSinkConfig
         inputFormat = audioSinkConfig.format
+        loggedLocalFallbackFailure = false
         resetBridgeCounters()
         super.configure(audioSinkConfig)
         superConfigured = true
@@ -123,8 +135,7 @@ internal class SoundBrainBridgeAudioSink(
             } else {
                 sessionFallbackActive = false
             }
-            ensureSuperConfigured()
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            return fallbackToLocalBuffer(format, buffer, presentationTimeUs, encodedAccessUnitCount)
         }
 
         val sessionReady = ensureBridgeSession(format.sampleRate, SoundBrainBridgeProtocol.CHANNEL_COUNT)
@@ -135,8 +146,7 @@ internal class SoundBrainBridgeAudioSink(
                 sessionFallbackActive = true
                 onBridgeActiveChanged(false)
             }
-            ensureSuperConfigured()
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            return fallbackToLocalBuffer(format, buffer, presentationTimeUs, encodedAccessUnitCount)
         }
 
         if (!bridgingActive) {
@@ -182,8 +192,7 @@ internal class SoundBrainBridgeAudioSink(
             BridgeWriteStatus.SESSION_ERROR,
             -> {
                 transitionToLocalFallback(sessionFailed = true)
-                ensureSuperConfigured()
-                super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+                fallbackToLocalBuffer(format, buffer, presentationTimeUs, encodedAccessUnitCount)
             }
         }
     }
@@ -224,6 +233,7 @@ internal class SoundBrainBridgeAudioSink(
             bridgingActive = false
         }
         sessionFallbackActive = false
+        loggedLocalFallbackFailure = false
         resetBridgeCounters()
         configuredConfig = null
         superConfigured = false
@@ -234,6 +244,7 @@ internal class SoundBrainBridgeAudioSink(
     override fun release() {
         bridgingActive = false
         sessionFallbackActive = false
+        loggedLocalFallbackFailure = false
         resetBridgeCounters()
         configuredConfig = null
         superConfigured = false
@@ -250,6 +261,19 @@ internal class SoundBrainBridgeAudioSink(
             (format.channelCount == 1 || format.channelCount == 2) &&
             format.sampleRate > 0
 
+    private fun isDirectBridgePcm(format: Format): Boolean =
+        isBridgeablePcm(format) &&
+            when (format.pcmEncoding) {
+                C.ENCODING_PCM_FLOAT,
+                C.ENCODING_PCM_24BIT,
+                C.ENCODING_PCM_32BIT,
+                C.ENCODING_PCM_24BIT_BIG_ENDIAN,
+                C.ENCODING_PCM_32BIT_BIG_ENDIAN,
+                C.ENCODING_PCM_16BIT,
+                -> true
+                else -> false
+            }
+
     private fun transitionToLocalFallback(sessionFailed: Boolean) {
         val wasBridging = bridgingActive
         bridgingActive = false
@@ -259,17 +283,73 @@ internal class SoundBrainBridgeAudioSink(
         }
         notifiedAdvancing = false
         resetBridgeCounters()
-        super.flush()
-        if (isPlaying) {
-            super.play()
+        // Media3 DefaultAudioSink(enableFloatOutput=false) transcodes high-res PCM to PCM_16BIT via
+        // ToInt16PcmAudioProcessor; guard defensively if a delegate ever reports unsupported or throws.
+        if (ensureSuperConfiguredSafely(inputFormat)) {
+            super.flush()
+            if (isPlaying) {
+                super.play()
+            }
         }
     }
 
-    private fun ensureSuperConfigured() {
-        if (superConfigured) return
-        val config = configuredConfig ?: return
-        super.configure(config)
-        superConfigured = true
+    private fun fallbackToLocalBuffer(
+        format: Format?,
+        buffer: ByteBuffer,
+        presentationTimeUs: Long,
+        encodedAccessUnitCount: Int,
+    ): Boolean {
+        if (!ensureSuperConfiguredSafely(format)) {
+            buffer.position(buffer.limit())
+            return true
+        }
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+    }
+
+    private fun ensureSuperConfiguredSafely(format: Format?): Boolean {
+        if (format != null && !super.supportsFormat(format)) {
+            logLocalFallbackFailureOnce(
+                "Local fallback AudioSink does not support format encoding=%d rate=%d ch=%d; skipping buffer",
+                format.pcmEncoding,
+                format.sampleRate,
+                format.channelCount,
+            )
+            return false
+        }
+        if (superConfigured) return true
+        val config = configuredConfig ?: return false
+        return try {
+            super.configure(config)
+            superConfigured = true
+            true
+        } catch (error: AudioSink.ConfigurationException) {
+            logLocalFallbackFailureOnce(
+                "Local fallback AudioSink configure failed encoding=%d rate=%d ch=%d: %s",
+                config.format.pcmEncoding,
+                config.format.sampleRate,
+                config.format.channelCount,
+                error.message ?: error::class.java.simpleName,
+            )
+            false
+        } catch (error: RuntimeException) {
+            logLocalFallbackFailureOnce(
+                "Local fallback AudioSink runtime failure encoding=%d rate=%d ch=%d: %s",
+                config.format.pcmEncoding,
+                config.format.sampleRate,
+                config.format.channelCount,
+                error.message ?: error::class.java.simpleName,
+            )
+            false
+        }
+    }
+
+    private fun logLocalFallbackFailureOnce(
+        message: String,
+        vararg args: Any?,
+    ) {
+        if (loggedLocalFallbackFailure) return
+        loggedLocalFallbackFailure = true
+        val _ = runCatching { Timber.tag(BRIDGE_LOG_TAG).w(message, *args) }
     }
 
     private fun resetBridgeCounters() {
