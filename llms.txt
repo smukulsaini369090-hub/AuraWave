@@ -1,0 +1,38 @@
+# AuraWave
+
+> Android flagship studio-grade music & real-time C++20 DSP player (`v1.3.0`, `com.mukulsaini.aurawave`) built with Kotlin Multiplatform, Jetpack Compose Material 3 Expressive, Media3 ExoPlayer, and an embedded in-process C++20 `SoundBrainDspCore` / `AutonomousSongMaster` engine. Combines Zero-Touch BS.1770-4 loudness normalization, `48-tap 4x` polyphase FIR True Peak limiting (`-1.0 dBTP` BT / `-0.3 dBTP` wired), 4-second mic-guided FIR room calibration, Hadamard FDN Concert Hall, and LRU-32 per-device EQ/AutoEQ profiles with zero external IPC latency.
+
+## Core Architecture & Logic
+- **End-to-End 32-Bit Float Android Audio Pipeline (`C.ENCODING_PCM_FLOAT`):** `ExoPlaybackPlayer` routes PCM through `EqualizerAudioProcessor`, `NormalizationAudioProcessor` (BS.1770-4 K-weighted Short-Term LUFS + `48-tap 4x` FIR True Peak limiter), `ConcertHallAudioProcessor` (8ch/4ch unitary Hadamard FDN + Linkwitz-Riley LR4 crossover), `CrystalClarityAudioProcessor` (M/S vocal boost + `6.8 kHz` de-esser + `70 Hz` excursion guard), `Bs2bCrossfeedAudioProcessor`, and embedded `EmbeddedMasteringAudioProcessor`.
+- **In-Process C++20 Mastering Engine (`dspEngine/`):** Compiles `AuraWaveDspJni.cpp` + `SoundBrainDspCore.hpp` + `AutonomousSongMaster.hpp` + `PFFFT` (4 ABIs, zero IPC, zero heap allocations on audio thread) for 3.0s silence-aware 2048-pt Parseval mastering, dynamic resonance taming, harmonic bass synthesis, transient shaping, and Chorus Punch Guard (`+/- 0.6 dB`).
+- **Route-Aware Autopilot & Calibration:** `DeviceSubTypeClassifier`, `AudioRouteMonitor`, and `AutoEqParametricParser` store LRU-32 per-device EQ/AutoEQ profiles (exact hardware match only, never fuzzy-matching generic names like `BT Audio` or `Car Multimedia`) alongside `RoomCalibrationController` (`4s` speaker-to-mic sweep + `RoomFirSolver`).
+
+## Key Files Index
+- [androidApp/build.gradle.kts](androidApp/build.gradle.kts): Android application build (`applicationId = "com.mukulsaini.aurawave"`, `namespace = "com.aurawave.android"`, per-flavor build configuration).
+- [dspEngine/src/main/cpp/CMakeLists.txt](dspEngine/src/main/cpp/CMakeLists.txt): Native C++20 DSP shared library build (`AuraWaveDspJni.cpp` + `PFFFT`).
+- [dspEngine/src/main/cpp/AuraWaveDspJni.cpp](dspEngine/src/main/cpp/AuraWaveDspJni.cpp): Lock-free JNI bridge feeding `SoundBrainDspCore` with TPDF dithering and smooth bypass crossfade.
+- [dspEngine/src/main/cpp/dsp/AutonomousSongMaster.hpp](dspEngine/src/main/cpp/dsp/AutonomousSongMaster.hpp): Zero-allocation C++20 autonomous song-adaptive mastering core (2048-pt FFT Parseval descriptors, section-shift re-anchoring, ceiling clamping).
+- [dspEngine/src/main/kotlin/com/aurawave/dsp/NativeAuraWaveDsp.kt](dspEngine/src/main/kotlin/com/aurawave/dsp/NativeAuraWaveDsp.kt): Kotlin JNI wrapper binding native DSP handles to Android audio processing.
+- [androidApp/src/main/kotlin/com/aurawave/android/playback/EmbeddedMasteringAudioProcessor.kt](androidApp/src/main/kotlin/com/aurawave/android/playback/EmbeddedMasteringAudioProcessor.kt): ExoPlayer `AudioProcessor` driving the in-process C++20 mastering pipeline.
+- [androidApp/src/main/kotlin/com/aurawave/android/playback/AudioRouteMonitor.kt](androidApp/src/main/kotlin/com/aurawave/android/playback/AudioRouteMonitor.kt): Route monitor managing Bluetooth/wired/USB DAC switches and LRU-32 per-device persistence.
+- [androidApp/src/main/kotlin/com/aurawave/android/audio/RoomCalibrationController.kt](androidApp/src/main/kotlin/com/aurawave/android/audio/RoomCalibrationController.kt): 4-second room sweep capture and inverse FIR solver integration.
+- [shared/src/commonMain/kotlin/com/aurawave/shared/audio/AudiophileAutopilot.kt](shared/src/commonMain/kotlin/com/aurawave/shared/audio/AudiophileAutopilot.kt): Cross-platform Zero-Touch Autopilot & Pure Direct DSP mode policy.
+
+## Exact Setup & Execution Commands
+```powershell
+# Windows (PowerShell — requires JDK 25, Android SDK 37.2, NDK 30.0.16248370, CMake 4.1.2)
+git clone https://github.com/smukulsaini369090-hub/AuraWave.git
+Set-Location AuraWave
+Set-Content -Path local.properties -Value "sdk.dir=C:\\Users\\$env:USERNAME\\AppData\\Local\\Android\\Sdk"
+.\gradlew.bat :androidApp:testFossDebugUnitTest :androidApp:assembleFossRelease --build-cache --parallel
+adb install -r androidApp\build\outputs\apk\foss\release\androidApp-foss-release.apk
+```
+
+```bash
+# Linux / macOS (Bash / Zsh)
+git clone https://github.com/smukulsaini369090-hub/AuraWave.git
+cd AuraWave
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # macOS: $HOME/Library/Android/sdk
+chmod +x ./gradlew
+./gradlew :androidApp:testFossDebugUnitTest :androidApp:assembleFossRelease --build-cache --parallel
+```
