@@ -18,12 +18,13 @@ internal data class AudioOffloadEligibility(
     val crystalClarityActive: Boolean = false,
     val bs2bActive: Boolean = false,
     val soundBrainBridgeActive: Boolean = false,
+    val embeddedMasteringActive: Boolean = false,
 ) {
     val canOffload: Boolean
         get() =
             audioResourceAvailable && !outputFailed &&
                 !pureDirectMode && !studioDspEnabled && !concertHallActive && !crystalClarityActive && !bs2bActive &&
-                !soundBrainBridgeActive &&
+                !soundBrainBridgeActive && !embeddedMasteringActive &&
                 equalizer.isIdentity &&
                 normalizationGain <= 1f &&
                 !skipSilence &&

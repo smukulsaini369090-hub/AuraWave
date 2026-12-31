@@ -68,6 +68,8 @@ internal class StudioDspManager(
 
     @Volatile var bypassedForBridge: Boolean = false
 
+    @Volatile var bypassedByEmbeddedMaster: Boolean = false
+
     fun attachToSession(
         audioSessionId: Int,
         sampleRateHz: Int? = null,
@@ -84,6 +86,7 @@ internal class StudioDspManager(
             normalized > 0 &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
                 !bypassedForBridge &&
+                !bypassedByEmbeddedMaster &&
                 !AudiophileAutopilot.effectivePureDirect() &&
                 AudiophileAutopilot.effectiveDspEnabled()
         if (canAttachEffect) {
@@ -114,6 +117,15 @@ internal class StudioDspManager(
             releaseEffect()
             if (BuildConfig.DEBUG) {
                 Timber.tag(TAG).d("applyDSP bypassed hardware DynamicsProcessing while Crystal Clarity is active")
+            }
+            return
+        }
+        if (bypassedByEmbeddedMaster) {
+            // Embedded C++20 SoundBrainDspCore owns 100% of mastering, dynamics, and True-Peak limiting.
+            updateUsbBitPerfectRouting(bitPerfectEligible, sampleRateHz)
+            releaseEffect()
+            if (BuildConfig.DEBUG) {
+                Timber.tag(TAG).d("applyDSP bypassed hardware DynamicsProcessing (embedded C++20 DSP active)")
             }
             return
         }

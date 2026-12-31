@@ -461,6 +461,7 @@ class ExoPlaybackPlayer(
     private val concertHallProcessors = WeakHashMap<ExoPlayer, ConcertHallAudioProcessor>()
     private val crystalClarityProcessors = WeakHashMap<ExoPlayer, CrystalClarityAudioProcessor>()
     private val bs2bProcessors = WeakHashMap<ExoPlayer, Bs2bCrossfeedAudioProcessor>()
+    private val embeddedMasteringProcessors = WeakHashMap<ExoPlayer, EmbeddedMasteringAudioProcessor>()
     private val spliceProcessors = WeakHashMap<ExoPlayer, AutomixSpliceAudioProcessor>()
 
     override var mixingOrigin by mutableStateOf<String?>(null)
@@ -549,15 +550,43 @@ class ExoPlaybackPlayer(
     ): ExoPlayer {
         // In a Mix the sink can already be playing the next song while the main thread still owns the old one.
         lateinit var splice: AutomixSpliceAudioProcessor
+        val initialAutopilotState = AudiophileAutopilot.state.value
+        val embeddedMastering =
+            EmbeddedMasteringAudioProcessor().apply {
+                updateContext(
+                    modeId = AudiophileAutopilot.currentAudioMode(initialAutopilotState).toDspModeId(),
+                    deviceClassId = initialAutopilotState.activeRoute.toSoundBrainDeviceClassId(),
+                    volumeFraction = musicVolumeFraction.value,
+                    trackEpoch = playbackTrackEpoch.get().toInt(),
+                )
+            }
         val normalization =
-            NormalizationAudioProcessor { if (splice.mixing) it.normalizationGain() else it.normalizationGain().coerceAtLeast(1f) }
+            NormalizationAudioProcessor {
+                when {
+                    splice.mixing -> it.normalizationGain()
+                    embeddedMastering.isAvailable -> 1f
+                    else -> it.normalizationGain().coerceAtLeast(1f)
+                }
+            }
         val concertHall =
             ConcertHallAudioProcessor().apply {
-                updateParams(AudiophileAutopilot.effectiveConcertHallParams())
+                updateParams(
+                    if (embeddedMastering.isAvailable) {
+                        com.aurawave.shared.audio.ConcertHallParams.DISABLED
+                    } else {
+                        AudiophileAutopilot.effectiveConcertHallParams()
+                    },
+                )
             }
         val crystalClarity =
             CrystalClarityAudioProcessor().apply {
-                updateParams(AudiophileAutopilot.effectiveCrystalClarityParams())
+                updateParams(
+                    if (embeddedMastering.isAvailable) {
+                        com.aurawave.shared.audio.CrystalClarityParams.DISABLED
+                    } else {
+                        AudiophileAutopilot.effectiveCrystalClarityParams()
+                    },
+                )
             }
         val bs2bCrossfeed =
             Bs2bCrossfeedAudioProcessor().apply {
@@ -574,6 +603,7 @@ class ExoPlaybackPlayer(
                 concertHall = concertHall,
                 crystalClarity = crystalClarity,
                 bs2bCrossfeed = bs2bCrossfeed,
+                embeddedMastering = embeddedMastering,
                 onAudioOutputEvent = { event, details ->
                     scope.launch {
                         recordPlaybackState(
@@ -600,7 +630,9 @@ class ExoPlaybackPlayer(
                     }
                 },
             )
-        silence.allowSoundBrainBridge = (role == AndroidPlaybackPlayerRole.PRIMARY)
+        // All DSP runs in-process inside AuraWave via :dspEngine; keep external IPC bridge off.
+        silence.allowSoundBrainBridge = false
+        studioDspManager.bypassedByEmbeddedMaster = embeddedMastering.isAvailable
         silence.renderersFactory.setEnableAudioOutputPlaybackParameters(Settings.shared.audioTrackPlaybackParams)
         val handleAudioFocus = role.handlesAudioFocus && shouldHandleAudioFocus()
         return ExoPlayer
@@ -624,6 +656,7 @@ class ExoPlaybackPlayer(
                 concertHallProcessors[this] = concertHall
                 crystalClarityProcessors[this] = crystalClarity
                 bs2bProcessors[this] = bs2bCrossfeed
+                embeddedMasteringProcessors[this] = embeddedMastering
                 spliceProcessors[this] = splice
                 silenceSupport[this] = silence
                 silence.attach(this)
@@ -760,6 +793,7 @@ class ExoPlaybackPlayer(
         concertHallProcessors.remove(player)
         crystalClarityProcessors.remove(player)
         bs2bProcessors.remove(player)
+        embeddedMasteringProcessors.remove(player)?.release()
         spliceProcessors.remove(player)?.disarm()
         pendingVolumeLogs.remove(player)?.cancel()
         failedLoads.remove(player)
@@ -1346,9 +1380,10 @@ class ExoPlaybackPlayer(
             startup.await()
             snapshotFlow { Settings.shared.routeAudioToSoundBrain }
                 .distinctUntilChanged()
-                .collect { enabled ->
-                    SoundBrainBridgeClient.syncEnabledState(context, enabled)
+                .collect {
+                    SoundBrainBridgeClient.syncEnabledState(context, false)
                     silenceSupport.values.forEach { it.syncBridgePassThroughState(resetSinkFallback = true) }
+                    syncEmbeddedMasteringProcessors()
                     applyAudioPreferences()
                 }
         }
@@ -1396,23 +1431,23 @@ class ExoPlaybackPlayer(
                 Triple(deviceClassId, volumeFraction, trackEpoch)
             }.distinctUntilChanged()
                 .collect { (deviceClassId, volumeFraction, trackEpoch) ->
-                    SoundBrainBridgeClient.updatePlaybackContext(
-                        deviceClassId = deviceClassId,
-                        volumeFraction = volumeFraction,
-                        trackEpoch = trackEpoch,
+                    syncEmbeddedMasteringProcessors(
+                        deviceClassIdOverride = deviceClassId,
+                        volumeFractionOverride = volumeFraction,
+                        trackEpochOverride = trackEpoch,
                     )
                 }
         }
         scope.launch {
             startup.await()
             AudiophileAutopilot.setAudioModeChangeListener { mode ->
-                SoundBrainBridgeClient.setAudioMode(mode.toDspModeId())
+                syncEmbeddedMasteringProcessors(modeIdOverride = mode.toDspModeId())
             }
             AudiophileAutopilot.state
                 .map { AudiophileAutopilot.currentAudioMode(it) }
                 .distinctUntilChanged()
                 .collect { mode ->
-                    SoundBrainBridgeClient.setAudioMode(mode.toDspModeId())
+                    syncEmbeddedMasteringProcessors(modeIdOverride = mode.toDspModeId())
                 }
         }
         scope.launch {
@@ -1768,6 +1803,7 @@ class ExoPlaybackPlayer(
         syncConcertHallProcessors()
         syncCrystalClarityProcessors()
         syncBs2bProcessors()
+        syncEmbeddedMasteringProcessors()
         updateOffloadPreferences(exo)
         nextPlayer?.let(::updateOffloadPreferences)
         studioDspManager.applyCurrentSettings(currentResource?.sampleRate)
@@ -1777,6 +1813,7 @@ class ExoPlaybackPlayer(
     private fun syncBridgePassThroughState() {
         silenceSupport.values.forEach { it.syncBridgePassThroughState() }
         studioDspManager.bypassedForBridge = silenceSupport[exo]?.isBridgePassThroughEffective == true
+        studioDspManager.bypassedByEmbeddedMaster = embeddedMasteringProcessors[exo]?.isAvailable == true
     }
 
     private fun syncConcertHallProcessors() {
@@ -1784,7 +1821,13 @@ class ExoPlaybackPlayer(
         listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
             concertHallProcessors[player]?.let { processor ->
                 processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
-                processor.updateParams(hallParams)
+                processor.updateParams(
+                    if (embeddedMasteringProcessors[player]?.isAvailable == true) {
+                        com.aurawave.shared.audio.ConcertHallParams.DISABLED
+                    } else {
+                        hallParams
+                    },
+                )
             }
         }
     }
@@ -1794,7 +1837,37 @@ class ExoPlaybackPlayer(
         listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
             crystalClarityProcessors[player]?.let { processor ->
                 processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
-                processor.updateParams(clarityParams)
+                processor.updateParams(
+                    if (embeddedMasteringProcessors[player]?.isAvailable == true) {
+                        com.aurawave.shared.audio.CrystalClarityParams.DISABLED
+                    } else {
+                        clarityParams
+                    },
+                )
+            }
+        }
+    }
+
+    private fun syncEmbeddedMasteringProcessors(
+        modeIdOverride: Int? = null,
+        deviceClassIdOverride: Int? = null,
+        volumeFractionOverride: Float? = null,
+        trackEpochOverride: Int? = null,
+    ) {
+        val state = AudiophileAutopilot.state.value
+        val modeId = modeIdOverride ?: AudiophileAutopilot.currentAudioMode(state).toDspModeId()
+        val deviceClassId = deviceClassIdOverride ?: state.activeRoute.toSoundBrainDeviceClassId()
+        val volumeFraction = volumeFractionOverride ?: musicVolumeFraction.value
+        val trackEpoch = trackEpochOverride ?: playbackTrackEpoch.get().toInt()
+        listOfNotNull(exo, nextPlayer, fadingOut?.player).forEach { player ->
+            embeddedMasteringProcessors[player]?.let { processor ->
+                processor.bypassedForBridge = silenceSupport[player]?.isBridgePassThroughEffective == true
+                processor.updateContext(
+                    modeId = modeId,
+                    deviceClassId = deviceClassId,
+                    volumeFraction = volumeFraction,
+                    trackEpoch = trackEpoch,
+                )
             }
         }
     }
@@ -2877,6 +2950,7 @@ class ExoPlaybackPlayer(
                     crystalClarityActive = AudiophileAutopilot.effectiveCrystalClarityParams().enabled,
                     bs2bActive = AudiophileAutopilot.effectiveBs2bParams().enabled,
                     soundBrainBridgeActive = SoundBrainBridgeClient.isActive(),
+                    embeddedMasteringActive = embeddedMasteringProcessors[player]?.isProcessingActive == true,
                 ).canOffload
         val requireGapless =
             nextPlaylistIndex != C.INDEX_UNSET &&
@@ -3303,7 +3377,7 @@ class ExoPlaybackPlayer(
         nextPlayerListener?.let(candidate::removeListener)
         nextPlayerListener = null
         exo = candidate
-        silenceSupport.forEach { (player, support) -> support.allowSoundBrainBridge = (player === candidate) }
+        silenceSupport.forEach { (_, support) -> support.allowSoundBrainBridge = false }
         val mixing = isMixQueue()
         if (spliceProcessors[candidate]?.mixing != mixing) {
             spliceProcessors[candidate]?.mixing = mixing
@@ -3312,6 +3386,7 @@ class ExoPlaybackPlayer(
         candidate.repeatMode = if (repeatOneEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         sharedAudioSessionId = candidate.audioSessionId
         studioDspManager.bypassedForBridge = silenceSupport[candidate]?.isBridgePassThroughEffective == true
+        studioDspManager.bypassedByEmbeddedMaster = embeddedMasteringProcessors[candidate]?.isAvailable == true
         studioDspManager.attachToSession(candidate.audioSessionId)
         if (!usesPlaylist) offloadSleepStallTracker.reset()
         val outgoingAudioSource = activeAudioSource
@@ -4059,11 +4134,12 @@ class ExoPlaybackPlayer(
                         promoteIncoming = {
                             offloadSleepStallTracker.reset()
                             exo = candidate
-                            silenceSupport.forEach { (player, support) -> support.allowSoundBrainBridge = (player === candidate) }
+                            silenceSupport.forEach { (_, support) -> support.allowSoundBrainBridge = false }
                             candidate.repeatMode = if (repeatOneEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             if (freshAudioSession) {
                                 sharedAudioSessionId = candidate.audioSessionId
                                 studioDspManager.bypassedForBridge = silenceSupport[candidate]?.isBridgePassThroughEffective == true
+                                studioDspManager.bypassedByEmbeddedMaster = embeddedMasteringProcessors[candidate]?.isAvailable == true
                                 studioDspManager.attachToSession(candidate.audioSessionId)
                             }
                             currentResource = preparedResource

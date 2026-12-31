@@ -69,6 +69,8 @@ internal class SilenceSkippingSupport(
     private val crystalClarity: CrystalClarityAudioProcessor? = null,
     /** Runs strictly after [concertHall] and [crystalClarity], and before silence detection/skipping and Sonic. */
     private val bs2bCrossfeed: Bs2bCrossfeedAudioProcessor? = null,
+    /** In-process C++20 SoundBrain mastering engine; runs after EQ/RoomEQ and before silence skipping/Sonic. */
+    private val embeddedMastering: EmbeddedMasteringAudioProcessor? = null,
 ) {
     @Volatile var audioOffloadPreferences: AudioOffloadPreferences = AudioOffloadPreferences.DEFAULT
 
@@ -103,6 +105,7 @@ internal class SilenceSkippingSupport(
                 !AudiophileAutopilot.effectivePureDirect() &&
                 !AudiophileAutopilot.effectiveConcertHallParams().enabled &&
                 !AudiophileAutopilot.effectiveCrystalClarityParams().enabled &&
+                embeddedMastering?.isProcessingActive != true &&
                 Settings.shared.skipSilence
 
     fun syncBridgePassThroughState(
@@ -124,6 +127,7 @@ internal class SilenceSkippingSupport(
             concertHall?.bypassedForBridge = active
             crystalClarity?.bypassedForBridge = active
             bs2bCrossfeed?.bypassedForBridge = active
+            embeddedMastering?.bypassedForBridge = active
             shouldLog = lastLoggedBridgePassThrough != active
             if (shouldLog) lastLoggedBridgePassThrough = active
         }
@@ -159,6 +163,7 @@ internal class SilenceSkippingSupport(
             concertHall?.diagnosticDetails().orEmpty() +
             crystalClarity?.diagnosticDetails().orEmpty() +
             bs2bCrossfeed?.diagnosticDetails().orEmpty() +
+            embeddedMastering?.diagnosticDetails().orEmpty() +
             mapOf("bridgeRawPassThrough" to isBridgePassThroughEffective.toString())
 
     val renderersFactory =
@@ -178,7 +183,7 @@ internal class SilenceSkippingSupport(
                             musicAudioProcessorChain(
                                 *listOfNotNull(splice, splice?.resampler, equalizer).toTypedArray(),
                                 *extraProcessors,
-                                *listOfNotNull(concertHall, crystalClarity, bs2bCrossfeed).toTypedArray(),
+                                *listOfNotNull(concertHall, crystalClarity, bs2bCrossfeed, embeddedMastering).toTypedArray(),
                                 detector,
                                 isBridged = { isBridgePassThroughEffective },
                             ),

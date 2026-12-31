@@ -55,5 +55,6 @@ if (useLocalInnerTubeX) {
 include(":shared")
 include(":listenTogetherProto")
 include(":opusDecoder")
+include(":dspEngine")
 include(":androidApp")
 include(":desktopApp")
